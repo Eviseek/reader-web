@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { readerGoTo } from "./reader-hook";
 
 // P&P's p. 3 is front matter, so use a page of real text (a non-empty snippet). Offset 32250 is
 // virtual page 22, in chapter I and well away from a page edge (a jump back lands a few chars off).
@@ -12,8 +13,6 @@ const sidebar = (page: Page) => page.getByTestId("sidebar");
 const entries = (page: Page) => page.getByTestId("bookmark-entry");
 const toggle = (page: Page) => page.getByTestId("bookmark-toggle");
 
-type Hook = { __readerTest?: { goTo(target: { charOffset: number }): Promise<void> } };
-
 async function openBook(page: Page) {
   await page.goto("/");
   await expect(page.getByText("Your library is empty.")).toBeVisible();
@@ -21,8 +20,7 @@ async function openBook(page: Page) {
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
   await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
-  await page.waitForFunction(() => !!(window as Hook).__readerTest);
-  await page.evaluate((charOffset) => (window as Hook).__readerTest!.goTo({ charOffset }), OFFSET);
+  await readerGoTo(page, { charOffset: OFFSET });
   await expect(footer(page)).toContainText(`${PAGE} of 489`, { timeout: 15_000 });
 }
 
@@ -59,7 +57,7 @@ test("bookmark a page, jump back from a later page, remove it, and keep it acros
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
 
   // It survives a reload (which reopens at the last position, not at the bookmark).
-  await page.evaluate(() => (window as Hook).__readerTest!.goTo({ charOffset: 32250 }));
+  await readerGoTo(page, { charOffset: OFFSET });
   await expect(footer(page)).toContainText(`${PAGE} of 489`);
   await page.waitForTimeout(800); // the position is saved 500 ms after the last page turn
   await page.reload();
