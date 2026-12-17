@@ -1,0 +1,11 @@
+{
+  "name": "reader-web",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "e2e": "pnpm --filter web e2e"
+  }
+}
