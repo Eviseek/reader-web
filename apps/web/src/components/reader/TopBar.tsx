@@ -9,12 +9,17 @@ import { useReaderContext } from "./reader-context";
 
 /** ☰, ← Library, title | [bookmark][select mode] | 1/2 pages | A− % A+ | Aa */
 export function TopBar() {
-  const { book } = useReaderContext();
+  const { book, sidebar } = useReaderContext();
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-2 sm:px-3">
-      {/* Task 9 wires this to the sidebar. */}
-      <Button variant="ghost" size="icon" aria-label="Toggle sidebar">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Toggle sidebar"
+        aria-pressed={sidebar.open}
+        onClick={sidebar.toggle}
+      >
         <Menu />
       </Button>
       <Link

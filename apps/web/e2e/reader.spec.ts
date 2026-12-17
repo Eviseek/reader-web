@@ -9,6 +9,11 @@ const footer = (page: Page) => page.getByTestId("reader-footer");
 
 /** Imports Pride and Prejudice into an empty library and opens it. */
 async function openBook(page: Page) {
+  // These tests are about the full-width reading area; sidebar.spec.ts covers the sidebar.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("reader-settings-v1"))
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: false }, version: 0 }));
+  });
   await page.goto("/");
   // Wait for the library to hydrate and load, or the file input has no handler yet.
   await expect(page.getByText("Your library is empty.")).toBeVisible();

@@ -6,6 +6,11 @@ const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
 
 /** Imports Pride and Prejudice into an empty library and opens it. */
 async function openBook(page: Page) {
+  // These tests are about the full-width reading area; sidebar.spec.ts covers the sidebar.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("reader-settings-v1"))
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: false }, version: 0 }));
+  });
   await page.goto("/");
   await expect(page.getByText("Your library is empty.")).toBeVisible();
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));

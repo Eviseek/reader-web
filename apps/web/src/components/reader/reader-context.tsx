@@ -13,6 +13,11 @@ export type ReaderContextValue = {
   info: BookInfo | null;
   /** The latest position; null until the first page is shown. */
   relocate: RelocateEvent | null;
+  /**
+   * Whether the sidebar is shown right now. Below 768 px it starts closed on every load and
+   * its state is not saved; on wider screens it follows the saved `sidebarOpen` setting.
+   */
+  sidebar: { open: boolean; toggle(): void; close(): void };
 };
 
 export const ReaderContext = createContext<ReaderContextValue | null>(null);
