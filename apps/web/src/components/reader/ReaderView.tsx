@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useTheme } from "next-themes";
 import type { Book, ReadingProgress } from "@reader/shared";
-import { createReader, type BookInfo, type Reader, type RelocateEvent } from "@/lib/reader/reader";
+import { createReader, type Appearance, type BookInfo, type Reader, type RelocateEvent } from "@/lib/reader/reader";
 import { importErrorMessage } from "@/lib/reader/import-messages";
 import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@/lib/store/library-store";
 import { useLibraryStore } from "@/lib/store/store-context";
@@ -134,7 +135,9 @@ const isTyping = (t: EventTarget | null) =>
 
 function ReaderScreen({ book, file, progress, store }: Loaded & { store: LibraryStore }) {
   const settingsReady = useSettingsHydrated();
-  const { pages, textSize } = useReaderSettings();
+  const { pages, textSize, font } = useReaderSettings();
+  // "system" is resolved to light/dark by next-themes; undefined until it has read the page.
+  const { resolvedTheme } = useTheme();
   const bookRef = useRef<HTMLDivElement>(null);
   // The 900 px rule is about the text area itself, not counting the ‹ › gutters.
   const areaWidth = useWidth(bookRef);
@@ -158,8 +161,19 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     reader.setLayout(layout);
   }, [reader, layout]);
 
-  // Open once the saved settings and the area width are known, so the first page is laid out right.
-  const canOpen = settingsReady && areaWidth !== null;
+  const appearance = useMemo<Appearance | null>(
+    () => (resolvedTheme === undefined ? null : { theme: resolvedTheme === "dark" ? "dark" : "light", font }),
+    [resolvedTheme, font],
+  );
+  const appearanceRef = useRef(appearance);
+  useEffect(() => {
+    appearanceRef.current = appearance;
+    if (reader && appearance) reader.setAppearance(appearance);
+  }, [reader, appearance]);
+
+  // Open once the saved settings, the theme and the area width are known, so the first page is
+  // laid out and colored right (no light page flipping to dark).
+  const canOpen = settingsReady && areaWidth !== null && appearance !== null;
   useEffect(() => {
     if (!canOpen) return;
     let cancelled = false;
@@ -170,6 +184,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       if (cancelled || !bookRef.current) return;
       r.mount(bookRef.current);
       r.setLayout(layoutRef.current);
+      if (appearanceRef.current) r.setAppearance(appearanceRef.current);
       appliedLayout.current = layoutRef.current;
       const opened = await r.open(file, book.pageMap);
       if (cancelled) return;

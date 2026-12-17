@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AppearanceMenu } from "./AppearanceMenu";
 import { LayoutControls } from "./LayoutControls";
 import { useReaderContext } from "./reader-context";
 
@@ -30,10 +31,7 @@ export function TopBar() {
 
       <LayoutControls />
 
-      {/* Task 8 turns this into the font/theme menu. */}
-      <Button variant="ghost" size="icon" aria-label="Appearance" className="font-serif text-sm">
-        Aa
-      </Button>
+      <AppearanceMenu />
     </header>
   );
 }
