@@ -16,12 +16,21 @@ export class StorageQuotaError extends Error {
   }
 }
 
+/** A live (non-deleted) book with the same fileHash already exists. */
+export class DuplicateBookError extends Error {
+  constructor(message = "This book is already in your library.") {
+    super(message);
+    this.name = "DuplicateBookError";
+  }
+}
+
 export interface LibraryStore {
   /** Non-deleted books, newest first. */
   listBooks(): Promise<Book[]>;
   getBook(id: string): Promise<Book | undefined>;
   /** Non-deleted books only. */
   findBookByHash(hash: string): Promise<Book | undefined>;
+  /** Rejects with DuplicateBookError if a live book with the same fileHash (and another id) exists. */
   putBook(book: Book, file: Blob, cover?: Blob): Promise<void>;
   getBookFile(id: string): Promise<Blob | undefined>;
   getCover(id: string): Promise<Blob | undefined>;

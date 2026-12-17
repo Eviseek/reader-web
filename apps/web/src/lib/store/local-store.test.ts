@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Book, Bookmark, Highlight } from "@reader/shared";
-import { StorageQuotaError, StorageUnavailableError } from "./library-store";
+import { DuplicateBookError, StorageQuotaError, StorageUnavailableError } from "./library-store";
 import { createLocalStore } from "./local-store";
 
 let n = 0;
@@ -115,5 +115,23 @@ describe("local store", () => {
     });
     await expect(s.putBook(book("a", "h1"), blob("x"))).rejects.toBeInstanceOf(StorageQuotaError);
     await expect(s.putBookmark(bm("m", "a", 1))).rejects.toBeInstanceOf(StorageQuotaError);
+  });
+
+  it("rejects a live duplicate hash with DuplicateBookError, library unchanged", async () => {
+    const s = fresh();
+    await s.putBook(book("a", "h1"), blob("x"));
+    await expect(s.putBook(book("b", "h1"), blob("y"))).rejects.toBeInstanceOf(DuplicateBookError);
+    expect((await s.listBooks()).map((b) => b.id)).toEqual(["a"]);
+    expect(await s.getBookFile("b")).toBeUndefined();
+  });
+
+  it("progress round-trips and overwrites", async () => {
+    const s = fresh();
+    expect(await s.getProgress("a")).toBeUndefined();
+    const p = { bookId: "a", locator: loc as never, charOffset: 10, updatedAt: "2026-01-01T00:00:00.000Z" };
+    await s.putProgress(p);
+    expect(await s.getProgress("a")).toEqual(p);
+    await s.putProgress({ ...p, charOffset: 99 });
+    expect((await s.getProgress("a"))?.charOffset).toBe(99);
   });
 });

@@ -1,12 +1,13 @@
 import Dexie, { type Table } from "dexie";
 import type { Book, Bookmark, Highlight, ReadingProgress } from "@reader/shared";
 import {
+  DuplicateBookError,
   StorageQuotaError,
   StorageUnavailableError,
   type LibraryStore,
 } from "./library-store";
 
-export { StorageQuotaError, StorageUnavailableError };
+export { DuplicateBookError, StorageQuotaError, StorageUnavailableError };
 
 // Blobs are persisted as bytes + MIME type and rebuilt on read: structured
 // cloning of Blobs is unreliable in jsdom/fake-indexeddb and in some browsers.
@@ -42,7 +43,8 @@ function fromStored(s: StoredBlob | undefined): Blob | undefined {
 }
 
 function mapError(e: unknown): unknown {
-  if (e instanceof StorageUnavailableError || e instanceof StorageQuotaError) return e;
+  if (e instanceof DuplicateBookError ||
+    e instanceof StorageUnavailableError || e instanceof StorageQuotaError) return e;
   const name = (e as { name?: string } | null)?.name;
   if (name === "QuotaExceededError") return new StorageQuotaError();
   if (
@@ -98,7 +100,10 @@ export function createLocalStore(dbName = "reader"): LibraryStore {
         await d.transaction("rw", [d.books, d.files, d.covers], async () => {
           // &fileHash is unique: purge a soft-deleted row holding this hash.
           const clash = await d.books.where("fileHash").equals(book.fileHash).first();
-          if (clash && clash.id !== book.id && clash.deletedAt) {
+          if (clash && clash.id !== book.id && !clash.deletedAt) {
+            throw new DuplicateBookError();
+          }
+          if (clash && clash.id !== book.id) {
             await d.books.delete(clash.id);
             await d.files.delete(clash.id);
             await d.covers.delete(clash.id);
