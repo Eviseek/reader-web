@@ -39,6 +39,8 @@ export interface FoliateBook {
   dir?: string;
   metadata?: FoliateMetadata;
   getCover?(): Promise<Blob | null>;
+  /** The zip loader's raw-text reader (an instance property of foliate's EPUB class). */
+  loadText?(name: string): Promise<string | null> | string | null;
   resolveHref(href: string): Resolved | null;
   resolveCFI(cfi: string): Resolved;
   splitTOCHref(href: string): string[];

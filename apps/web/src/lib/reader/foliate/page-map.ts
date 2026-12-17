@@ -1,6 +1,6 @@
 import { PAGE_MAP_VERSION, PAGE_SIZE, type PageMap, type PageMapSection, type TocEntry } from "@reader/shared";
 import { normalizedText, offsetOfElement } from "../text-offsets";
-import type { FoliateBook, FoliateTocItem } from "./foliate-types";
+import type { FoliateBook, FoliateSection, FoliateTocItem } from "./foliate-types";
 
 export type FlatTocItem = { label: string; href: string; depth: number };
 
@@ -38,6 +38,21 @@ function fragmentOf(href: string): string | undefined {
   }
 }
 
+/**
+ * The section's document as foliate will render it. At render time foliate's loader
+ * re-parses XHTML as text/html when it has a parsererror or no namespace
+ * (`loadReplaced` in epub.js); `createDocument()` has no such fallback, so mirror it
+ * here, or the page map would count the parser-error document's text.
+ */
+export async function sectionDocument(book: FoliateBook, section: FoliateSection): Promise<Document> {
+  const doc = await section.createDocument();
+  const isXhtml = doc.contentType === "application/xhtml+xml";
+  const broken = doc.getElementsByTagName("parsererror").length > 0 || !doc.documentElement?.namespaceURI;
+  if (!isXhtml || !broken || !book.loadText) return doc;
+  const raw = await book.loadText(section.id);
+  return raw ? new DOMParser().parseFromString(raw, "text/html") : doc;
+}
+
 function firstHeading(doc: Document): string {
   for (const el of Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
     const text = clean(el.textContent);
@@ -64,7 +79,7 @@ export async function buildPageMap(book: FoliateBook): Promise<PageMap> {
   let firstChar = 0;
 
   for (const [i, section] of book.sections.entries()) {
-    const doc = await section.createDocument();
+    const doc = await sectionDocument(book, section);
     const charCount = normalizedText(doc).length;
     sections.push({ href: section.id, charCount, firstChar });
 

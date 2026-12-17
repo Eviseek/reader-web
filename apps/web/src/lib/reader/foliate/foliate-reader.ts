@@ -100,6 +100,7 @@ export class FoliateReader implements Reader {
     this.view = null;
     this.book = null;
     this.pageMap = null;
+    this.highlights = []; // a reused reader must not draw the previous book's spans
     this.drawn.clear();
   }
 
@@ -322,8 +323,9 @@ export class FoliateReader implements Reader {
     if (!view || !section || !sel || sel.rangeCount === 0 || sel.isCollapsed) return;
     const range = sel.getRangeAt(0);
     const text = normalizedText(doc);
-    let start = offsetOfPoint(doc, range.startContainer, range.startOffset);
-    let end = offsetOfPoint(doc, range.endContainer, range.endOffset);
+    // Clamp to the section's page-map range so a span never spills into the next section.
+    let end = Math.min(offsetOfPoint(doc, range.endContainer, range.endOffset), section.charCount);
+    let start = Math.min(offsetOfPoint(doc, range.startContainer, range.startOffset), end);
     while (start < end && isSpace(text[start])) start++;
     while (end > start && isSpace(text[end - 1])) end--;
     if (start >= end) return; // whitespace-only selection (Review Focus 4)
