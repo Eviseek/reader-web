@@ -87,7 +87,7 @@ export function bookCss(
     fontFaces(origin),
     `html { color-scheme: ${theme}; font-size: ${textSize}% !important; }`,
     `html, body { background-color: ${c.background} !important; color: ${c.text} !important; }`,
-    `a:link, a:visited { color: ${c.link} !important; }`,
+    `a:link, a:visited { color: ${c.link} !important; background-color: transparent !important; }`,
   ];
   if (theme === "dark") {
     // Publisher CSS often hard-codes dark text; let it inherit the theme color instead.

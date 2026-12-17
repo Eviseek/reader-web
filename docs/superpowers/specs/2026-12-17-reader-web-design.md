@@ -269,7 +269,7 @@ Positions are **never** stored as page numbers for EPUB, because page numbers ch
 - Client-generated UUIDs, soft deletes, the format-neutral `Locator`.
 - Demo annotations stay in the visitor's browser only. 3 Project Gutenberg books.
 - MinIO for local file storage.
-- Themes are Light, Dark and System (System is the default). There's no sepia. The 5 fonts listed in §3, self-hosted from `apps/web/public/fonts` (woff2 copied from `@fontsource/*` by `scripts/copy-fonts.mjs`, latin subset) instead of through `next/font`, because the book's iframe needs plain font URLs and `next/font` doesn't expose them. No requests to Google at runtime. Font and theme live in an **Aa** menu so the toolbar stays clean.
+- Themes are Light, Dark and System (System is the default). There's no sepia. The 5 fonts listed in §3, self-hosted from `apps/web/public/fonts` (woff2 copied from `@fontsource/*` by `scripts/copy-fonts.mjs`, latin subset) instead of through `next/font`, because the book's iframe needs plain font URLs and `next/font` doesn't expose them. The UI font is the same self-hosted Inter (mono is a system stack), so nothing is fetched from Google at runtime or at build time. Font and theme live in an **Aa** menu so the toolbar stays clean.
 - Phase 1 runs locally (`pnpm dev`). The first public deployment happens at the end of Phase 2, and it should **fit in free tiers**.
 - Virtual page size is 1,500 characters of visible text (whitespace collapsed).
 - Two additions to §6: `Highlight.span`, `Bookmark.charOffset` and `ReadingProgress.charOffset` hold absolute character offsets (needed for overlap math and page numbers); `PageMap.toc` holds the TOC with offsets (for chapter page numbers).
