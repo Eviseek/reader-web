@@ -176,8 +176,8 @@ export function rangeFromOffsets(doc: Document, start: number, end: number): Ran
 
   const pointBefore = (i: number): [Node, number] => {
     if (i >= len) {
-      const last = idx.records[idx.records.length - 1];
-      if (!last) {
+      // No visible text at all (e.g. only whitespace nodes, like a cover page): end of body.
+      if (len === 0 || idx.records.length === 0) {
         const body = bodyOf(doc);
         return [body, body.childNodes.length];
       }

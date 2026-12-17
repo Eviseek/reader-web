@@ -1,0 +1,25 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import type { Book } from "@reader/shared";
+import type { BookInfo, Reader, RelocateEvent } from "@/lib/reader/reader";
+
+export type ReaderContextValue = {
+  /** The book record from the library store (page map, metadata). */
+  book: Book;
+  /** The open reader; null until the book has been parsed and attached. */
+  reader: Reader | null;
+  /** What foliate parsed from the file (TOC, section hrefs); null until open. */
+  info: BookInfo | null;
+  /** The latest position; null until the first page is shown. */
+  relocate: RelocateEvent | null;
+};
+
+export const ReaderContext = createContext<ReaderContextValue | null>(null);
+
+/** The active reader and position. Only valid inside ReaderView. */
+export function useReaderContext(): ReaderContextValue {
+  const value = useContext(ReaderContext);
+  if (!value) throw new Error("useReaderContext must be used inside <ReaderView>");
+  return value;
+}
