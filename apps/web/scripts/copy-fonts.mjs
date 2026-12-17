@@ -1,4 +1,4 @@
-// Copies the reading fonts (latin subset: regular, italic, bold) and their OFL licenses from
+// Copies the reading fonts (latin and latin-ext subsets: regular, italic, bold) and their OFL licenses from
 // the @fontsource packages into public/fonts. Runs on postinstall; the result is committed so
 // the app also works when it hasn't run. File names must match src/lib/reader/foliate/styles.ts.
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -24,7 +24,9 @@ const STYLES = [
 for (const { pkg, out } of FONTS) {
   const pkgDir = path.dirname(require.resolve(`@fontsource/${pkg}/package.json`));
   for (const [src, name] of STYLES) {
+    // latin keeps its plain name; latin-ext (Czech diacritics etc.) gets "-ext".
     copyFileSync(path.join(pkgDir, "files", `${pkg}-latin-${src}.woff2`), path.join(outDir, `${out}-${name}.woff2`));
+    copyFileSync(path.join(pkgDir, "files", `${pkg}-latin-ext-${src}.woff2`), path.join(outDir, `${out}-ext-${name}.woff2`));
   }
   copyFileSync(path.join(pkgDir, "LICENSE"), path.join(outDir, `${out}-OFL.txt`));
 }

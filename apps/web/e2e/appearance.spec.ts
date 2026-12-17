@@ -26,11 +26,11 @@ const bookStyle = (page: Page, target: "body" | "p", prop: "backgroundColor" | "
     [target, prop] as const,
   );
 
-const fontLoaded = (page: Page, family: string) =>
-  page.evaluate((f) => {
+const fontLoaded = (page: Page, family: string, text = "") =>
+  page.evaluate(([f, t]) => {
     const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
-    return view?.renderer?.getContents()[0]?.doc.fonts.check(`16px ${f}`) ?? false;
-  }, family);
+    return view?.renderer?.getContents()[0]?.doc.fonts.check(`16px ${f}`, t) ?? false;
+  }, [family, text] as const);
 
 /** Turns pages until the shown section has a paragraph (the book opens on an image-only cover). */
 async function reachText(page: Page) {
@@ -77,6 +77,12 @@ test("Literata applies inside the book and survives a reload", async ({ page }) 
   await reachText(page);
   await expect.poll(() => bookStyle(page, "p", "fontFamily")).toContain("Literata");
   await expect.poll(() => fontLoaded(page, "Literata")).toBe(true);
+  // Czech diacritics come from the latin-ext face: force it to load, then check it is there.
+  await page.evaluate(() => {
+    const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+    return view?.renderer?.getContents()[0]?.doc.fonts.load("16px Literata", "ěščřž");
+  });
+  await expect.poll(() => fontLoaded(page, "Literata", "ěščřž")).toBe(true);
   await page.waitForTimeout(500);
   await page.screenshot({ path: shot("reader-literata.png") });
 
