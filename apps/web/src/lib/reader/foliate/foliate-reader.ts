@@ -127,6 +127,7 @@ export class FoliateReader implements Reader {
     this.view = null;
     this.book = null;
     this.pageMap = null;
+    this.turning = Promise.resolve(); // a reused reader must not wait on the previous book's turn
     this.highlights = []; // a reused reader must not draw the previous book's spans
     this.drawn.clear();
     this.drawnOverlay.clear();

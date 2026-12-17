@@ -78,6 +78,41 @@ for (const [layout, width] of [
   });
 }
 
+for (const [layout, width] of [
+  ["1 page", 1280],
+  ["2 pages", 1800],
+] as const) {
+  // A page reached with the arrow keys can start a few chars off the one reached with goTo, so
+  // the round trip is checked on this path too. With two pages an arrow may skip p. 20: the page
+  // the arrows land on (first one at or after p. 20) is the one that must round-trip.
+  test(`${layout}: a bookmark on a page reached with the arrow keys round-trips`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await openBook(page);
+    await readerGoTo(page, { charOffset: 25000 });
+    await expect(footer(page)).toContainText(/p\. (1[0-9]) of 489/, { timeout: 15_000 });
+    await page.waitForTimeout(700);
+    const pageNo = async () => Number(/p\. (\d+) of/.exec((await footer(page).textContent()) ?? "")?.[1] ?? 0);
+    for (let i = 0; i < 20 && (await pageNo()) < 20; i++) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(700); // let the page turn finish, so the footer is settled
+    }
+    expect(await pageNo()).toBeGreaterThanOrEqual(20);
+    const landed = (await footer(page).textContent())!.match(/p\. \d+ of 489/)![0];
+    test.info().annotations.push({ type: "arrow-reached page", description: landed });
+
+    await openTab(page);
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(entries(page)).toHaveCount(1);
+    await expect(entries(page).first()).toContainText(landed.replace(" of 489", ""));
+
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+    await entries(page).first().getByRole("button").first().click();
+    await expect(footer(page)).toContainText(landed);
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  });
+}
+
 test("a bookmark survives a reload, and x removes it", async ({ page }) => {
   await openBook(page);
   await openTab(page);
