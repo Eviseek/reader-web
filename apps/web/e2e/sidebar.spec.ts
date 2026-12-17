@@ -98,21 +98,52 @@ test("reopening the sidebar centres the Current position row, even deep in the l
   }).toPass({ timeout: 5000 });
 });
 
-test("turning a page within a chapter doesn't undo manual scrolling of the list", async ({ page }) => {
+/** Is the Current position row fully inside the chapter list's scroll viewport? */
+const rowInView = (page: Page) =>
+  page.evaluate(() => {
+    const row = document.querySelector("[data-testid=current-position]")?.getBoundingClientRect();
+    const view = document.querySelector("[data-testid=sidebar] [role=tabpanel]")?.getBoundingClientRect();
+    return !!row && !!view && row.top >= view.top && row.bottom <= view.bottom;
+  });
+const listScroll = (page: Page) => sidebar(page).getByRole("tabpanel").evaluate((el) => el.scrollTop);
+
+test("turning a page within a chapter doesn't pull the list back to the current row", async ({ page }) => {
   await openPride(page);
   await chapter(page, "CHAPTER III").click();
   await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  // Scroll the list to the bottom, so the Current position row (near the top) is out of view.
   const panel = sidebar(page).getByRole("tabpanel");
-  await panel.evaluate((el) => (el.scrollTop = 0));
+  await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(() => rowInView(page)).toBe(false);
+  const scrolled = await listScroll(page);
+  expect(scrolled).toBeGreaterThan(0);
+
   const before = await settledFooter(page);
   // Turn pages until the page number changes (one screen can be less than a virtual page).
   await expect(async () => {
     await page.keyboard.press("ArrowRight");
     expect(await footer(page).textContent()).not.toBe(before);
   }).toPass({ intervals: [300], timeout: 15_000 });
-  await expect(footer(page)).toContainText("CHAPTER III"); // still the same chapter
-  await page.waitForTimeout(500);
-  expect(await panel.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(footer(page)).toContainText("CHAPTER III"); // same chapter
+  // Give an (unwanted) scroll a chance to happen, then check nothing moved.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await listScroll(page)).toBe(scrolled);
+  expect(await rowInView(page)).toBe(false);
+});
+
+test("when the chapter changes and its row is out of view, the list scrolls it into view", async ({ page }) => {
+  await openPride(page);
+  await chapter(page, "CHAPTER IV.").click();
+  await expect(footer(page)).toContainText("CHAPTER IV.", { timeout: 15_000 });
+  const panel = sidebar(page).getByRole("tabpanel");
+  await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(() => rowInView(page)).toBe(false);
+  // Go back into chapter III: the current TOC index changes.
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    await expect(footer(page)).toContainText("CHAPTER III", { timeout: 500 });
+  }).toPass({ intervals: [300], timeout: 15_000 });
+  await expect.poll(() => rowInView(page)).toBe(true);
 });
 
 test("Escape closes an overlay sidebar", async ({ page }) => {
