@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PanelLeftClose, Pin, Search } from "lucide-react";
 import { useReaderSettings } from "@/lib/settings";
 import { useReaderContext } from "../reader/reader-context";
@@ -23,6 +23,18 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
   const [tab, setTab] = useState<SidebarTab>("chapters");
   // Task 12 turns this on and shows the search field; the icon is here already.
   const [searchOpen, setSearchOpen] = useState(false);
+
+  // Escape closes an overlay sidebar (unless a dialog, e.g. book info, is open and handles it).
+  const { close } = sidebar;
+  useEffect(() => {
+    if (!overlay) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[role=dialog]")) return;
+      close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [overlay, close]);
 
   const jump = (charOffset: number) => {
     void reader?.goTo({ charOffset });

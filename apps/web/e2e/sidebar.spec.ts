@@ -23,6 +23,19 @@ const columnCount = (page: Page) =>
     () => (document.querySelector("foliate-view") as (Element & { renderer?: Element }) | null)?.renderer?.getAttribute("max-column-count") ?? null,
   );
 
+/** The footer text once it has stopped changing. */
+async function settledFooter(page: Page): Promise<string> {
+  let settled = "";
+  await expect(async () => {
+    const a = await footer(page).textContent();
+    await page.waitForTimeout(300);
+    const b = await footer(page).textContent();
+    expect(b).toBe(a);
+    settled = b ?? "";
+  }).toPass({ timeout: 10_000 });
+  return settled;
+}
+
 /** The chapter-list entry whose label contains `text`. */
 const chapter = (page: Page, text: string | RegExp) => page.getByTestId("toc-entry").filter({ hasText: text });
 
@@ -67,6 +80,47 @@ test("the chapter list shows pages and a Current position row that follows jumps
   expect(entryIndex).toBeGreaterThanOrEqual(0);
   await expect(rows.nth(entryIndex + 1)).toHaveAttribute("data-testid", "current-position");
   await page.screenshot({ path: shot("sidebar-chapters.png") });
+});
+
+test("reopening the sidebar centres the Current position row, even deep in the list", async ({ page }) => {
+  await openPride(page);
+  await page.getByTestId("toc-entry").last().click();
+  await expect(page.getByTestId("current-position")).toBeVisible();
+  await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
+  await expect(sidebar(page)).toBeHidden();
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  const row = page.getByTestId("current-position");
+  await expect(row).toBeVisible();
+  await expect(async () => {
+    const r = await row.boundingBox();
+    const v = await sidebar(page).getByRole("tabpanel").boundingBox();
+    expect(r && v && r.y >= v.y && r.y + r.height <= v.y + v.height).toBe(true);
+  }).toPass({ timeout: 5000 });
+});
+
+test("turning a page within a chapter doesn't undo manual scrolling of the list", async ({ page }) => {
+  await openPride(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  const panel = sidebar(page).getByRole("tabpanel");
+  await panel.evaluate((el) => (el.scrollTop = 0));
+  const before = await settledFooter(page);
+  // Turn pages until the page number changes (one screen can be less than a virtual page).
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    expect(await footer(page).textContent()).not.toBe(before);
+  }).toPass({ intervals: [300], timeout: 15_000 });
+  await expect(footer(page)).toContainText("CHAPTER III"); // still the same chapter
+  await page.waitForTimeout(500);
+  expect(await panel.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+test("Escape closes an overlay sidebar", async ({ page }) => {
+  await openPride(page);
+  await sidebar(page).getByRole("button", { name: "Pin sidebar" }).click();
+  await expect(sidebar(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sidebar(page)).toBeHidden();
 });
 
 test("unpinned, the sidebar overlays the page and closes after a jump", async ({ page }) => {

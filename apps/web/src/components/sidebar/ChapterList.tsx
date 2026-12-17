@@ -16,13 +16,28 @@ export function ChapterList({ onJump }: { onJump: (charOffset: number) => void }
   const offset = relocate?.charOffset ?? 0;
   const current = currentTocIndex(map.toc, offset);
 
-  // Centre the row when the list first appears, then only nudge it into view.
+  // Centre the row once, when the list first has a real position. After that, scroll only
+  // when the current chapter changes and its row is out of view, so browsing the list by hand
+  // isn't undone by every page turn.
   const rowRef = useRef<HTMLLIElement>(null);
-  const placed = useRef(false);
+  const centered = useRef(false);
+  const lastIndex = useRef(current);
+  const hasPosition = relocate !== null;
   useEffect(() => {
-    rowRef.current?.scrollIntoView({ block: placed.current ? "nearest" : "center" });
-    placed.current = true;
-  }, [current, relocate]);
+    const row = rowRef.current;
+    if (!row || !hasPosition) return;
+    if (!centered.current) {
+      centered.current = true;
+      lastIndex.current = current;
+      row.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (current === lastIndex.current) return;
+    lastIndex.current = current;
+    const box = row.getBoundingClientRect();
+    const view = row.closest("[role=tabpanel]")?.getBoundingClientRect();
+    if (view && (box.top < view.top || box.bottom > view.bottom)) row.scrollIntoView({ block: "nearest" });
+  }, [current, hasPosition]);
 
   if (map.toc.length === 0) return <p className="px-4 py-6 text-sm text-muted-foreground">No chapters in this book.</p>;
 

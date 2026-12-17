@@ -3,16 +3,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type { Book } from "@reader/shared";
-import { Cover } from "./BookHeader";
-
-/** 740 * 1024 → "740 KB". */
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${Math.round(kb)} KB`;
-  const mb = kb / 1024;
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
-}
+import { Cover } from "./Cover";
+import { formatFileSize, formatPublished } from "./format";
 
 /** "en" → "English"; unknown codes are shown as they are. */
 function languageName(code: string): string {
@@ -21,14 +13,6 @@ function languageName(code: string): string {
   } catch {
     return code;
   }
-}
-
-/** Full ISO dates are formatted; a bare year or odd text is shown as the book gave it. */
-function formatPublished(value: string): string {
-  const d = /^\d{4}-\d{2}-\d{2}/.test(value) ? new Date(value) : null;
-  return d && !Number.isNaN(d.getTime())
-    ? d.toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" })
-    : value;
 }
 
 /** Descriptions are sometimes HTML; show them as text. */
