@@ -272,6 +272,7 @@ Positions are **never** stored as page numbers for EPUB, because page numbers ch
 - Themes are Light, Dark and System (System is the default). There's no sepia. The 5 fonts listed in §3, self-hosted through `next/font` (no requests to Google at runtime). Font and theme live in an **Aa** menu so the toolbar stays clean.
 - Phase 1 runs locally (`pnpm dev`). The first public deployment happens at the end of Phase 2, and it should **fit in free tiers**.
 - Virtual page size is 1,500 characters of visible text (whitespace collapsed).
+- Two additions to §6: `Highlight.span`, `Bookmark.charOffset` and `ReadingProgress.charOffset` hold absolute character offsets (needed for overlap math and page numbers); `PageMap.toc` holds the TOC with offsets (for chapter page numbers).
 - Search options are Match case and Whole words. Search runs through foliate-js's built-in search and is wrapped by the `Reader` interface (`search(query, options)` returning an async stream of results grouped by chapter).
 
 ## 11. Left to the builder
