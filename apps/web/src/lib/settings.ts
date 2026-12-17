@@ -57,8 +57,14 @@ const useSettingsStore = create<ReaderSettingsStore>()(
   ),
 );
 
-const subscribeHydration = (cb: () => void) => useSettingsStore.persist.onFinishHydration(cb);
-const isHydrated = () => useSettingsStore.persist.hasHydrated();
+/**
+ * zustand leaves `persist` undefined when localStorage can't be used at all (e.g. it throws
+ * in a locked-down browser). Then there is nothing to load: the defaults are final.
+ */
+const persistApi = () =>
+  (useSettingsStore as { persist?: typeof useSettingsStore.persist }).persist;
+const subscribeHydration = (cb: () => void) => persistApi()?.onFinishHydration(cb) ?? (() => {});
+const isHydrated = () => persistApi()?.hasHydrated() ?? true;
 
 /**
  * True once the saved settings have been read from localStorage. Before that the store
@@ -67,7 +73,8 @@ const isHydrated = () => useSettingsStore.persist.hasHydrated();
  */
 export function useSettingsHydrated(): boolean {
   useEffect(() => {
-    if (!useSettingsStore.persist.hasHydrated()) void useSettingsStore.persist.rehydrate();
+    const api = persistApi();
+    if (api && !api.hasHydrated()) void api.rehydrate();
   }, []);
   return useSyncExternalStore(subscribeHydration, isHydrated, () => false);
 }

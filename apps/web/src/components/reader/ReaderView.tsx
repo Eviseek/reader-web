@@ -135,9 +135,9 @@ const isTyping = (t: EventTarget | null) =>
 function ReaderScreen({ book, file, progress, store }: Loaded & { store: LibraryStore }) {
   const settingsReady = useSettingsHydrated();
   const { pages, textSize } = useReaderSettings();
-  const areaRef = useRef<HTMLDivElement>(null);
   const bookRef = useRef<HTMLDivElement>(null);
-  const areaWidth = useWidth(areaRef);
+  // The 900 px rule is about the text area itself, not counting the ‹ › gutters.
+  const areaWidth = useWidth(bookRef);
   const [reader, setReader] = useState<Reader | null>(null);
   const [info, setInfo] = useState<BookInfo | null>(null);
   const [relocate, setRelocate] = useState<RelocateEvent | null>(null);
@@ -218,7 +218,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     <ReaderContext.Provider value={value}>
       <div className="flex h-dvh flex-col bg-background">
         <TopBar />
-        <main ref={areaRef} className="relative min-h-0 flex-1">
+        <main className="relative min-h-0 flex-1">
           <div ref={bookRef} data-testid="book-area" className="absolute inset-y-0 inset-x-12 sm:inset-x-14" />
           <PageArrow side="left" onClick={prev} disabled={!reader} />
           <PageArrow side="right" onClick={next} disabled={!reader} />

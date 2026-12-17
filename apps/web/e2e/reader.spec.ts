@@ -37,6 +37,47 @@ async function turnPast(page: Page, past: number) {
   }).toPass({ intervals: [250], timeout: 15_000 });
 }
 
+/** The footer text once it has stopped changing (it can lag a page turn by a render). */
+async function settledFooter(page: Page): Promise<string> {
+  let settled = "";
+  await expect(async () => {
+    const a = await footer(page).textContent();
+    await page.waitForTimeout(300);
+    const b = await footer(page).textContent();
+    expect(b).toBe(a);
+    settled = b ?? "";
+  }).toPass({ timeout: 10_000 });
+  return settled;
+}
+
+/** Virtual page of the reading position saved in IndexedDB (database "reader"), or null. */
+const savedPage = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number | null>((resolve, reject) => {
+        const open = indexedDB.open("reader");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const req = db.transaction("progress").objectStore("progress").getAll();
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            db.close();
+            const p = req.result[0] as { charOffset: number } | undefined;
+            resolve(p ? Math.floor(p.charOffset / 1500) + 1 : null);
+          };
+        };
+      }),
+  );
+
+/** Computed font size (px) of the book iframe's body. */
+const bookFontSize = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+    const doc = view?.renderer?.getContents()[0]?.doc;
+    return doc ? parseFloat(getComputedStyle(doc.body).fontSize) : 0;
+  });
+
 /** foliate's paginator attribute: how many columns (pages) the book is laid out in. */
 const columnCount = (page: Page) =>
   page.evaluate(() => {
@@ -66,12 +107,13 @@ test("the page responds to arrows and the footer counts virtual pages", async ({
 test("reopening resumes at the same page", async ({ page }) => {
   await openBook(page);
   await turnPast(page, 3);
-  const before = await footer(page).textContent();
-  // Progress is saved 500 ms after the last page turn; give it time to land in IndexedDB.
-  await page.waitForTimeout(1000);
+  const before = await settledFooter(page);
+  const shownPage = await currentPage(page);
+  // Progress is saved 500 ms after the last page turn; wait until IndexedDB has it.
+  await expect.poll(() => savedPage(page)).toBe(shownPage);
 
   await page.reload();
-  await expect(footer(page)).toHaveText(before!, { timeout: 15_000 });
+  await expect(footer(page)).toHaveText(before, { timeout: 15_000 });
 });
 
 test("1 page / 2 pages switches the column count", async ({ page }) => {
@@ -87,9 +129,13 @@ test("1 page / 2 pages switches the column count", async ({ page }) => {
 test("text size changes the layout, not the virtual page count", async ({ page }) => {
   await openBook(page);
   await expect(page.getByTestId("text-size")).toHaveText("100%");
+  await expect.poll(() => bookFontSize(page)).toBeGreaterThan(0);
+  const baseSize = await bookFontSize(page);
   await page.getByRole("button", { name: "Larger text" }).click();
   await page.getByRole("button", { name: "Larger text" }).click();
   await expect(page.getByTestId("text-size")).toHaveText("120%");
+  // The size reached the book itself, not just the label.
+  await expect.poll(() => bookFontSize(page)).toBeCloseTo(baseSize * 1.2, 0);
   await expect(footer(page)).toContainText(`of ${TOTAL}`);
 });
 
@@ -115,15 +161,59 @@ test("a narrow window always shows one page", async ({ page }) => {
   await expect.poll(() => columnCount(page)).toBe("1");
 });
 
-test("the reader is served with a script-blocking Content-Security-Policy", async ({ page }) => {
-  const response = await page.goto("/read/anything");
-  const csp = response?.headers()["content-security-policy"] ?? "";
-  const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
-  expect(scriptSrc).toContain("'self'");
-  // Book content renders in blob: iframes that inherit this policy: neither blob: scripts
-  // nor inline <script> in a book may run.
-  expect(scriptSrc).not.toContain("blob:");
-  expect(scriptSrc).not.toContain("'unsafe-inline'");
+test("a text area under 900 px gets one page even when the window is wider", async ({ page }) => {
+  // 1000 px window: <main> is ≥ 900, but the text area between the ‹ › gutters is not.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openBook(page);
+  const widths = await page.evaluate(() => ({
+    main: document.querySelector("main")!.getBoundingClientRect().width,
+    text: document.querySelector('[data-testid="book-area"]')!.getBoundingClientRect().width,
+  }));
+  expect(widths.main).toBeGreaterThanOrEqual(900);
+  expect(widths.text).toBeLessThan(900);
+  await expect.poll(() => columnCount(page)).toBe("1");
+});
+
+// Book content renders in blob: iframes that inherit the page's policy: neither blob:
+// scripts nor inline <script> in a book may run. Every page needs it, because opening a book
+// from the Library is a client-side navigation inside the Library's document.
+for (const url of ["/", "/read/anything"]) {
+  test(`${url} is served with a script-blocking Content-Security-Policy`, async ({ page }) => {
+    const response = await page.goto(url);
+    const csp = response?.headers()["content-security-policy"] ?? "";
+    const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
+    expect(scriptSrc).toContain("'self'");
+    expect(scriptSrc).not.toContain("blob:");
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
+  });
+}
+
+test("scripts inside a book's blob: iframe don't run", async ({ page }) => {
+  await page.goto("/read/anything");
+  await expect(page.getByText("Book not found")).toBeVisible();
+  // Load a page the way foliate loads a book section: a same-origin blob: document in an
+  // iframe with allow-scripts. It tries an inline <script>, an onerror= handler and a blob: script.
+  const result = await page.evaluate(async () => {
+    const w = window as unknown as Record<string, unknown>;
+    const blobScript = URL.createObjectURL(new Blob(["parent.__blob = 1"], { type: "text/javascript" }));
+    const html =
+      `<html><body><p id="loaded">x</p><script>parent.__inline = 1</script>` +
+      `<img src="missing.png" onerror="parent.__onerror = 1"><script src="${blobScript}"></script></body></html>`;
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts");
+    const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+    frame.src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    document.body.append(frame);
+    await loaded;
+    await new Promise((resolve) => setTimeout(resolve, 500)); // give the img error and scripts a chance
+    return {
+      loaded: frame.contentDocument?.getElementById("loaded") !== null,
+      inline: w.__inline ?? null,
+      onerror: w.__onerror ?? null,
+      blob: w.__blob ?? null,
+    };
+  });
+  expect(result).toEqual({ loaded: true, inline: null, onerror: null, blob: null });
 });
 
 test("a missing book shows Book not found with a way back", async ({ page }) => {
