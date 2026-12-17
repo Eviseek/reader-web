@@ -1,0 +1,30 @@
+"use client";
+
+import { Bookmark } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { isPageBookmarked } from "@/lib/reader/bookmarks";
+import { useReaderContext } from "./reader-context";
+import { TOOLBAR_ICON_BUTTON, TOOLBAR_ICON_STROKE } from "./SelectModeMenu";
+
+/** Toggles a bookmark on the current page: outline normally, filled when the page is bookmarked. */
+export function BookmarkButton() {
+  const { bookmarks, relocate, toggleBookmark } = useReaderContext();
+  const bookmarked = !!relocate && isPageBookmarked(bookmarks, relocate.charOffset);
+  const label = bookmarked ? "Remove bookmark" : "Bookmark this page";
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      data-testid="bookmark-toggle"
+      aria-label={label}
+      title={label}
+      aria-pressed={bookmarked}
+      disabled={!relocate}
+      onClick={() => void toggleBookmark()}
+      className={TOOLBAR_ICON_BUTTON}
+    >
+      <Bookmark strokeWidth={TOOLBAR_ICON_STROKE} className={bookmarked ? "fill-current" : undefined} />
+    </Button>
+  );
+}

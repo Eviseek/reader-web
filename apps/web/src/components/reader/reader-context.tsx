@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { Book, Highlight } from "@reader/shared";
+import type { Book, Bookmark, Highlight } from "@reader/shared";
 import type { BookInfo, Reader, RelocateEvent } from "@/lib/reader/reader";
 
 export type ReaderContextValue = {
@@ -15,6 +15,12 @@ export type ReaderContextValue = {
   relocate: RelocateEvent | null;
   /** The book's live highlights, sorted by position. */
   highlights: Highlight[];
+  /** The book's live bookmarks, sorted by position. */
+  bookmarks: Bookmark[];
+  /** Adds or removes the bookmark on the page `relocate` describes. Errors show as a toast. */
+  toggleBookmark(): Promise<void>;
+  /** Removes one bookmark by id. Errors show as a toast. */
+  removeBookmark(id: string): Promise<void>;
   /**
    * Whether the sidebar is shown right now. Below 768 px it starts closed on every load and
    * its state is not saved; on wider screens it follows the saved `sidebarOpen` setting.

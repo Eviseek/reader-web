@@ -8,6 +8,7 @@ import { useTheme } from "next-themes";
 import type { Book, ReadingProgress } from "@reader/shared";
 import { createReader, type Appearance, type BookInfo, type Reader, type RelocateEvent } from "@/lib/reader/reader";
 import { importErrorMessage } from "@/lib/reader/import-messages";
+import { useBookmarks } from "@/lib/reader/use-bookmarks";
 import { useHighlights } from "@/lib/reader/use-highlights";
 import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@/lib/store/library-store";
 import { useLibraryStore } from "@/lib/store/store-context";
@@ -186,6 +187,8 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const [error, setError] = useState<string | null>(null);
   const saveProgress = useProgressSaver(store, book.id);
   const { highlights, applySelection } = useHighlights(book.id, reader);
+  const { bookmarks, toggleBookmark: toggleBookmarkAt, removeBookmark } = useBookmarks(book.id, book.pageMap);
+  const toggleBookmark = useCallback(() => toggleBookmarkAt(relocate), [toggleBookmarkAt, relocate]);
 
   // What releasing a selection does: copy or highlight (the select-mode menu), then deselect.
   const selectModeRef = useRef(selectMode);
@@ -287,9 +290,12 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       info,
       relocate,
       highlights,
+      bookmarks,
+      toggleBookmark,
+      removeBookmark,
       sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar },
     }),
-    [book, reader, info, relocate, highlights, sidebarShown, toggleSidebar, closeSidebar],
+    [book, reader, info, relocate, highlights, bookmarks, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar],
   );
 
   return (
