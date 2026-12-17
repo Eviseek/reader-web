@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { PAGE_SIZE } from "@reader/shared";
 
 // Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 489 virtual pages.
 const TOTAL = 489;
@@ -53,7 +54,7 @@ async function settledFooter(page: Page): Promise<string> {
 /** Virtual page of the reading position saved in IndexedDB (database "reader"), or null. */
 const savedPage = (page: Page) =>
   page.evaluate(
-    () =>
+    (pageSize) =>
       new Promise<number | null>((resolve, reject) => {
         const open = indexedDB.open("reader");
         open.onerror = () => reject(open.error);
@@ -64,10 +65,11 @@ const savedPage = (page: Page) =>
           req.onsuccess = () => {
             db.close();
             const p = req.result[0] as { charOffset: number } | undefined;
-            resolve(p ? Math.floor(p.charOffset / 1500) + 1 : null);
+            resolve(p ? Math.floor(p.charOffset / pageSize) + 1 : null);
           };
         };
       }),
+    PAGE_SIZE,
   );
 
 /** Computed font size (px) of the book iframe's body. */
@@ -193,11 +195,14 @@ test("scripts inside a book's blob: iframe don't run", async ({ page }) => {
   await expect(page.getByText("Book not found")).toBeVisible();
   // Load a page the way foliate loads a book section: a same-origin blob: document in an
   // iframe with allow-scripts. It tries an inline <script>, an onerror= handler and a blob: script.
+  // Positive control: an inline <style> (allowed by style-src) must apply, which proves the
+  // frame really loaded and was parsed; otherwise "nothing ran" would prove nothing.
   const result = await page.evaluate(async () => {
     const w = window as unknown as Record<string, unknown>;
     const blobScript = URL.createObjectURL(new Blob(["parent.__blob = 1"], { type: "text/javascript" }));
     const html =
-      `<html><body><p id="loaded">x</p><script>parent.__inline = 1</script>` +
+      `<html><head><style>#loaded { color: rgb(1, 2, 3); }</style></head>` +
+      `<body><p id="loaded">book text</p><script>parent.__inline = 1</script>` +
       `<img src="missing.png" onerror="parent.__onerror = 1"><script src="${blobScript}"></script></body></html>`;
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-same-origin allow-scripts");
@@ -207,13 +212,23 @@ test("scripts inside a book's blob: iframe don't run", async ({ page }) => {
     await loaded;
     await new Promise((resolve) => setTimeout(resolve, 500)); // give the img error and scripts a chance
     return {
-      loaded: frame.contentDocument?.getElementById("loaded") !== null,
+      loadedText: frame.contentDocument?.getElementById("loaded")?.textContent ?? null,
+      styleApplied: (() => {
+        const el = frame.contentDocument?.getElementById("loaded");
+        return el ? getComputedStyle(el).color : null;
+      })(),
       inline: w.__inline ?? null,
       onerror: w.__onerror ?? null,
       blob: w.__blob ?? null,
     };
   });
-  expect(result).toEqual({ loaded: true, inline: null, onerror: null, blob: null });
+  expect(result).toEqual({
+    loadedText: "book text",
+    styleApplied: "rgb(1, 2, 3)",
+    inline: null,
+    onerror: null,
+    blob: null,
+  });
 });
 
 test("a missing book shows Book not found with a way back", async ({ page }) => {
