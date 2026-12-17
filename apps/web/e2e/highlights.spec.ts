@@ -213,6 +213,40 @@ test("another pointerup before the selection clears doesn't undo the highlight",
   expect((await savedHighlights(page)).map((h) => h.text)).toEqual([PHRASE]);
 });
 
+test("selecting exactly a highlighted phrase again removes the highlight", async ({ page }) => {
+  await openAtPhrase(page);
+  await openHighlightsTab(page);
+  await select(page, PHRASE);
+  await expect(cardTexts(page)).toHaveText([PHRASE]);
+  await select(page, PHRASE);
+  await expect(sidebar(page)).toContainText("No highlights yet");
+  await expect.poll(() => savedHighlights(page)).toEqual([]);
+  await expect.poll(() => overlay(page)).toEqual([]);
+});
+
+test("an error while applying a selection shows a toast and doesn't block the next one", async ({ page }) => {
+  await openAtPhrase(page);
+  await openHighlightsTab(page);
+  // Fail the next id generation once (as when crypto.randomUUID is missing outside a secure context).
+  await page.evaluate(() => {
+    const original = crypto.randomUUID.bind(crypto);
+    let failed = false;
+    crypto.randomUUID = (() => {
+      if (failed) return original();
+      failed = true;
+      throw new TypeError("crypto.randomUUID is not a function");
+    }) as typeof crypto.randomUUID;
+  });
+  await select(page, PHRASE);
+  await expect(page.getByText("Couldn't save the highlight.", { exact: true })).toBeVisible();
+  await expect.poll(() => hasSelection(page)).toBe(false);
+  expect(await savedHighlights(page)).toEqual([]);
+
+  await select(page, PHRASE);
+  await expect(cardTexts(page)).toHaveText([PHRASE]);
+  expect((await savedHighlights(page)).map((h) => h.text)).toEqual([PHRASE]);
+});
+
 test("clicking a highlight card goes to it", async ({ page }) => {
   await openAtPhrase(page);
   await openHighlightsTab(page);

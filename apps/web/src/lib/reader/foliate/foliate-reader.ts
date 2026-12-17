@@ -182,15 +182,20 @@ export class FoliateReader implements Reader {
   }
 
   describeSpan(span: Span): SpanDescription | null {
+    // Callers fall back to text they already have, so any failure here is just "unknown".
+    try {
+      return this.describeLoadedSpan(span);
+    } catch (e) {
+      console.warn("describeSpan failed", e);
+      return null;
+    }
+  }
+
+  private describeLoadedSpan(span: Span): SpanDescription | null {
     const view = this.view;
     const map = this.pageMap;
     if (!view || !map || span.start >= span.end) return null;
-    let loaded: Map<number, Document>;
-    try {
-      loaded = new Map(view.renderer.getContents().map((c) => [c.index, c.doc]));
-    } catch {
-      return null;
-    }
+    const loaded = new Map(view.renderer.getContents().map((c) => [c.index, c.doc]));
     const parts: string[] = [];
     let first: { doc: Document; index: number; start: number; end: number } | null = null;
     for (let index = 0; index < map.sections.length; index++) {

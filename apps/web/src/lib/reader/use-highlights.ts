@@ -153,25 +153,27 @@ export function useHighlights(
           toast.error("Couldn't save the highlight.");
           return;
         }
-        const plan = planHighlightChanges(
-          current.current,
-          e,
-          bookId,
-          (span) => readerRef.current?.describeSpan(span) ?? null,
-          new Date().toISOString(),
-        );
-        if (plan.upserts.length === 0 && plan.removeIds.length === 0) return;
+        // Everything is inside the try: planning can throw too (e.g. crypto.randomUUID is
+        // missing outside secure contexts), and the user must hear about it either way.
         try {
+          const plan = planHighlightChanges(
+            current.current,
+            e,
+            bookId,
+            (span) => readerRef.current?.describeSpan(span) ?? null,
+            new Date().toISOString(),
+          );
+          if (plan.upserts.length === 0 && plan.removeIds.length === 0) return;
           await store.applyHighlightChanges(bookId, plan.upserts, plan.removeIds);
+          current.current = plan.next;
+          setHighlights(plan.next);
         } catch (err) {
           console.error("Failed to save highlight", err);
           toast.error("Couldn't save the highlight.");
-          return;
         }
-        current.current = plan.next;
-        setHighlights(plan.next);
       });
-      queue.current = run;
+      // The queue's tail must never reject, or every later selection would be skipped silently.
+      queue.current = run.catch(() => {});
       return run;
     },
     [store, bookId],

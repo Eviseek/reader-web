@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { pageOf, type Highlight } from "@reader/shared";
 import { HIGHLIGHT } from "@/lib/reader/foliate/styles";
 import { currentTocIndex } from "@/lib/reader/toc";
@@ -48,7 +48,7 @@ export function HighlightList({
             <span
               aria-hidden
               className="w-1 shrink-0 self-stretch rounded-full bg-(--hl-light) dark:bg-(--hl-dark)"
-              style={{ "--hl-light": HIGHLIGHT.light.color, "--hl-dark": HIGHLIGHT.dark.color } as React.CSSProperties}
+              style={{ "--hl-light": HIGHLIGHT.light.color, "--hl-dark": HIGHLIGHT.dark.color } as CSSProperties}
             />
             <span className="min-w-0 flex-1">
               <span data-testid="highlight-text" className="block break-words font-serif text-sm leading-snug">
