@@ -16,7 +16,7 @@ import type {
 import { bucketByToc, continuesInto } from "../search-groups";
 import { normalizedText, offsetOfPoint, rangeFromOffsets, trimSpan } from "../text-offsets";
 import type { DrawAnnotationDetail, DrawFn, FoliateBook, FoliateView, RelocateDetail } from "./foliate-types";
-import type { ReaderTestHook } from "../test-hook";
+import { installTestHook } from "./install-test-hook";
 import { openEpub } from "./load-book";
 import { bookMetadata } from "./metadata";
 import { flattenToc, sectionDocument } from "./page-map";
@@ -49,7 +49,7 @@ export class FoliateReader implements Reader {
   private drawn = new Map<string, Highlight>();
   /** cfi → the range and SVG drawn for it; only kept for the test hook. */
   private drawnOverlay = new Map<string, DrawnOverlay>();
-  private testHook: ReaderTestHook | null = null;
+  private removeTestHook: (() => void) | null = null;
   /** The selection last emitted, until it is cleared, so it isn't handled twice. */
   private lastEmitted: { doc: Document; start: number; end: number } | null = null;
   private searchGeneration = 0;
@@ -98,7 +98,15 @@ export class FoliateReader implements Reader {
     });
 
     this.container?.append(view);
-    if (TEST_HOOK) this.installTestHook();
+    // Inline, not a method: a dead `if` is removed from the production bundle, a method would stay.
+    if (TEST_HOOK) {
+      this.removeTestHook = installTestHook({
+        goTo: (target) => this.goTo(target),
+        searchCalls: () => this.searchCalls,
+        viewRect: () => this.view?.getBoundingClientRect(),
+        drawn: () => this.drawnOverlay.values(),
+      });
+    }
     await view.open(book);
     view.renderer.setAttribute("flow", "paginated");
     this.applyLayout();
@@ -135,8 +143,8 @@ export class FoliateReader implements Reader {
     this.highlights = []; // a reused reader must not draw the previous book's spans
     this.drawn.clear();
     this.drawnOverlay.clear();
-    if (this.testHook && window.__readerTest === this.testHook) delete window.__readerTest;
-    this.testHook = null;
+    this.removeTestHook?.();
+    this.removeTestHook = null;
   }
 
   async goTo(target: Locator | { charOffset: number } | { href: string } | { cfi: string }): Promise<void> {
@@ -502,35 +510,6 @@ export class FoliateReader implements Reader {
         after: text.slice(end, end + CONTEXT_CHARS),
       },
     };
-  }
-
-  private installTestHook(): void {
-    const hook: ReaderTestHook = {
-      goTo: (target) => this.goTo(target),
-      searchCalls: () => this.searchCalls,
-      highlightOverlay: () => {
-        const viewBox = this.view?.getBoundingClientRect();
-        return [...this.drawnOverlay.values()].map(({ range, element }) => {
-          const live = Array.from(range.getClientRects()).map((r) => [r.left, r.top, r.width, r.height]);
-          const drawn = Array.from(element.querySelectorAll("rect")).map((r) =>
-            ["x", "y", "width", "height"].map((a) => Number(r.getAttribute(a))),
-          );
-          // Client rects are in the iframe's coordinates; shift them into the page's.
-          const frame = range.startContainer.ownerDocument?.defaultView?.frameElement?.getBoundingClientRect();
-          const visible =
-            !!viewBox &&
-            !!frame &&
-            live.some(([x, y, w, h]) => {
-              const cx = frame.left + x + w / 2;
-              const cy = frame.top + y + h / 2;
-              return cx >= viewBox.left && cx <= viewBox.right && cy >= viewBox.top && cy <= viewBox.bottom;
-            });
-          return { text: range.toString(), drawn, live, visible };
-        });
-      },
-    };
-    this.testHook = hook;
-    window.__readerTest = hook;
   }
 
   private async goToOffset(charOffset: number, knownIndex?: number): Promise<void> {
