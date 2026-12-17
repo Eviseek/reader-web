@@ -12,6 +12,8 @@ export type HighlightOverlayEntry = { text: string; drawn: number[][]; live: num
 
 export type ReaderTestHook = {
   goTo(target: { charOffset: number } | { cfi: string }): Promise<void>;
+  /** How many times Reader.search() has been called (debounce check). */
+  searchCalls(): number;
   /** The highlights drawn in the loaded section (Review Focus 2). */
   highlightOverlay(): HighlightOverlayEntry[];
 };

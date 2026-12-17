@@ -51,6 +51,8 @@ export class FoliateReader implements Reader {
   /** The selection last emitted, until it is cleared, so it isn't handled twice. */
   private lastEmitted: { doc: Document; start: number; end: number } | null = null;
   private searchGeneration = 0;
+  /** Number of search() calls, exposed to the e2e hook. */
+  private searchCalls = 0;
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
   private handlers: Handlers = { relocate: new Set(), selection: new Set() };
 
@@ -232,6 +234,7 @@ export class FoliateReader implements Reader {
 
   search(q: string, o: SearchOptions): AsyncIterable<SearchGroup> {
     // Bump the generation now (not on first next()) so an older search stops at once.
+    this.searchCalls++;
     return this.searchGroups(++this.searchGeneration, q, o);
   }
 
@@ -252,7 +255,8 @@ export class FoliateReader implements Reader {
       if (typeof r !== "object" || !("subitems" in r) || !r.subitems.length) continue;
       const index = view.resolveCFI(r.subitems[0].cfi).index;
       yield {
-        label: r.label || this.sectionLabel(index),
+        // The book's own TOC label (as in the chapter list) first; foliate's label is the fallback.
+        label: this.tocLabel(index) ?? (r.label || `Section ${index + 1}`),
         href: book.sections[index]?.id ?? "",
         matches: r.subitems.map(({ cfi, excerpt }) => ({
           cfi,
@@ -325,10 +329,10 @@ export class FoliateReader implements Reader {
     this.drawHighlights(); // the color is chosen per theme at draw time
   }
 
-  private sectionLabel(index: number): string {
+  private tocLabel(index: number): string | undefined {
     const s = this.pageMap?.sections[index];
     const entry = s && this.pageMap?.toc.filter((t) => t.charOffset <= s.firstChar).at(-1);
-    return entry ? entry.label : `Section ${index + 1}`;
+    return entry?.label;
   }
 
   /** The loaded section, with the overlayer if it is attached yet. */
@@ -464,6 +468,7 @@ export class FoliateReader implements Reader {
   private installTestHook(): void {
     const hook: ReaderTestHook = {
       goTo: (target) => this.goTo(target),
+      searchCalls: () => this.searchCalls,
       highlightOverlay: () => {
         const viewBox = this.view?.getBoundingClientRect();
         return [...this.drawnOverlay.values()].map(({ range, element }) => {

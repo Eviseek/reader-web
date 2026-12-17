@@ -8,6 +8,7 @@ import { BookHeader } from "./BookHeader";
 import { BookmarkList } from "./BookmarkList";
 import { ChapterList } from "./ChapterList";
 import { HighlightList } from "./HighlightList";
+import { SearchPanel } from "./SearchPanel";
 import { SidebarTabs, type SidebarTab } from "./SidebarTabs";
 
 export const SIDEBAR_WIDTH = 280;
@@ -23,7 +24,6 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
   const { book, reader, sidebar } = useReaderContext();
   const { sidebarPinned, set } = useReaderSettings();
   const [tab, setTab] = useState<SidebarTab>("chapters");
-  // Task 12 turns this on and shows the search field; the icon is here already.
   const [searchOpen, setSearchOpen] = useState(false);
 
   // Escape closes an overlay sidebar (unless a dialog, e.g. book info, is open and handles it).
@@ -38,9 +38,10 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [overlay, close]);
 
-  const jump = (target: { charOffset: number } | { cfi: string }) => {
-    void reader?.goTo(target);
+  const jump = (target: { charOffset: number } | { cfi: string }): Promise<void> => {
+    const done = reader?.goTo(target) ?? Promise.resolve();
     if (overlay) sidebar.close();
+    return done;
   };
 
   const panel = (
@@ -80,15 +81,27 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
         </div>
       </div>
 
-      <BookHeader book={book} />
+      {searchOpen ? (
+        // A pinned sidebar stays open after a result click; `jump` closes an overlay one.
+        <SearchPanel onJump={jump} />
+      ) : (
+        <>
+          <BookHeader book={book} />
+          <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
+            {tab === "chapters" && <ChapterList onJump={(charOffset) => jump({ charOffset })} />}
+            {tab === "highlights" && <HighlightList onJump={jump} empty={<EmptyPanel>No highlights yet</EmptyPanel>} />}
+            {tab === "bookmarks" && <BookmarkList onJump={jump} empty={<EmptyPanel>No bookmarks yet</EmptyPanel>} />}
+          </div>
+        </>
+      )}
 
-      <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
-        {tab === "chapters" && <ChapterList onJump={(charOffset) => jump({ charOffset })} />}
-        {tab === "highlights" && <HighlightList onJump={jump} empty={<EmptyPanel>No highlights yet</EmptyPanel>} />}
-        {tab === "bookmarks" && <BookmarkList onJump={jump} empty={<EmptyPanel>No bookmarks yet</EmptyPanel>} />}
-      </div>
-
-      <SidebarTabs active={tab} onChange={setTab} />
+      <SidebarTabs
+        active={tab}
+        onChange={(t) => {
+          setTab(t);
+          setSearchOpen(false);
+        }}
+      />
     </aside>
   );
 
