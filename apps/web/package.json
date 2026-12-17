@@ -16,6 +16,8 @@
     "@reader/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "dexie": "^4.4.7",
+    "fake-indexeddb": "^6.2.9",
     "lucide-react": "^1.93.0",
     "next": "16.5.2",
     "react": "19.3.1",
