@@ -10,15 +10,14 @@ import { TOOLBAR_ICON_BUTTON, TOOLBAR_ICON_STROKE } from "./SelectModeMenu";
 export function BookmarkButton() {
   const { bookmarks, relocate, toggleBookmark } = useReaderContext();
   const bookmarked = !!relocate && isPageBookmarked(bookmarks, relocate.charOffset);
-  const label = bookmarked ? "Remove bookmark" : "Bookmark this page";
 
   return (
     <Button
       variant="ghost"
       size="icon"
       data-testid="bookmark-toggle"
-      aria-label={label}
-      title={label}
+      aria-label="Bookmark this page"
+      title={bookmarked ? "Remove bookmark" : "Bookmark this page"}
       aria-pressed={bookmarked}
       disabled={!relocate}
       onClick={() => void toggleBookmark()}

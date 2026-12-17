@@ -135,6 +135,10 @@ export class FoliateReader implements Reader {
   }
 
   async goTo(target: Locator | { charOffset: number } | { href: string } | { cfi: string }): Promise<void> {
+    // foliate's goTo() silently returns while a page turn is in flight (its paginator is locked
+    // from the start of next()/prev(), through a section load, until 100 ms after). A jump
+    // (sidebar entry, bookmark) made just after an arrow key would be dropped. Wait it out.
+    await this.turning;
     const view = this.view;
     if (!view) return;
     if ("charOffset" in target) return this.goToOffset(target.charOffset);
@@ -154,11 +158,22 @@ export class FoliateReader implements Reader {
   }
 
   next(): Promise<void> {
-    return this.view?.next() ?? Promise.resolve();
+    return this.turn(this.view?.next());
   }
 
   prev(): Promise<void> {
-    return this.view?.prev() ?? Promise.resolve();
+    return this.turn(this.view?.prev());
+  }
+
+  /** The page turn in flight (never rejects), so goTo() can wait for foliate to unlock. */
+  private turning: Promise<void> = Promise.resolve();
+
+  private turn(p: Promise<void> | undefined): Promise<void> {
+    const turn = p ?? Promise.resolve();
+    // A turn that foliate drops (it is locked) resolves at once: it must not replace the turn
+    // that is really in flight, so keep waiting for both.
+    this.turning = Promise.all([this.turning, turn.catch(() => {})]).then(() => {});
+    return turn;
   }
 
   setLayout(o: { pages: 1 | 2; textSize: number }): void {

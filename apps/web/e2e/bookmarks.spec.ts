@@ -2,10 +2,10 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { readerGoTo } from "./reader-hook";
 
-// P&P's p. 3 is front matter, so use a page of real text (a non-empty snippet). Offset 32250 is
-// virtual page 22, in chapter I and well away from a page edge (a jump back lands a few chars off).
-const OFFSET = 32250;
-const PAGE = "p. 22";
+// Offset 29959 is virtual page 20 ("Chapter I." page; fixture facts). It is only 41 chars before
+// page 21, which makes it a good page for checking that a jump lands on the bookmarked page.
+const OFFSET = 29959;
+const PAGE = "p. 20";
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
 const footer = (page: Page) => page.getByTestId("reader-footer");
@@ -30,35 +30,60 @@ async function tabsSettled(page: Page) {
   await expect(sidebar(page).getByRole("tab", { name: "Chapters" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 }
 
-test("bookmark a page, jump back from a later page, remove it, and keep it across a reload", async ({ page }) => {
+/** Bookmark rows saved in IndexedDB (database "reader"), live ones only. */
+const savedBookmarks = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ id: string; charOffset: number }[]>((resolve, reject) => {
+        const open = indexedDB.open("reader");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const req = db.transaction("bookmarks").objectStore("bookmarks").getAll();
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            db.close();
+            resolve((req.result as { id: string; charOffset: number; deletedAt?: string }[]).filter((b) => !b.deletedAt));
+          };
+        };
+      }),
+  );
+
+// Both layouts: 1280 px is one page next to the sidebar (the reading area is under 900 px),
+// 1800 px gives two pages.
+for (const [layout, width] of [
+  ["1 page", 1280],
+  ["2 pages", 1800],
+] as const) {
+  test(`${layout}: a bookmark's entry jumps back to the bookmarked page, even right after page turns`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await openBook(page);
+    await openTab(page);
+    await expect(sidebar(page)).toContainText("No bookmarks yet");
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(entries(page)).toHaveCount(1);
+    await expect(entries(page).first()).toContainText(PAGE);
+    await expect(entries(page).first()).toContainText("Chapter I.");
+    await expect(entries(page).first().locator("span.font-serif")).not.toBeEmpty();
+
+    // Turn pages (crossing into the next section), then click the entry at once, without
+    // waiting for the page-turn animation: the jump must not be lost.
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+    await entries(page).first().getByRole("button").first().click();
+    await expect(footer(page)).toContainText(`${PAGE} of 489`);
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  });
+}
+
+test("a bookmark survives a reload, and x removes it", async ({ page }) => {
   await openBook(page);
   await openTab(page);
-  await expect(sidebar(page)).toContainText("No bookmarks yet");
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-
   await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   await expect(entries(page)).toHaveCount(1);
-  await expect(entries(page).first()).toContainText(PAGE);
-  await expect(entries(page).first()).toContainText("Chapter I.");
-  await expect(entries(page).first().locator("span.font-serif")).not.toBeEmpty();
 
-  // Later pages are not bookmarked; clicking the entry returns to the page.
-  // One press at a time, letting each page-turn animation finish: a click during an animation
-  // would be overridden by the animation's final position. (A screen is under one virtual page.)
-  for (let i = 0; i < 4; i++) {
-    await page.keyboard.press("ArrowRight");
-    await page.waitForTimeout(700);
-  }
-  await expect(footer(page)).not.toContainText(`${PAGE} of`);
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-  await entries(page).first().getByRole("button").first().click();
-  await expect(footer(page)).toContainText(`${PAGE} of 489`);
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
-
-  // It survives a reload (which reopens at the last position, not at the bookmark).
-  await readerGoTo(page, { charOffset: OFFSET });
-  await expect(footer(page)).toContainText(`${PAGE} of 489`);
   await page.waitForTimeout(800); // the position is saved 500 ms after the last page turn
   await page.reload();
   await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
@@ -68,11 +93,11 @@ test("bookmark a page, jump back from a later page, remove it, and keep it acros
   await tabsSettled(page);
   await page.screenshot({ path: shot("bookmarks-tab.png") });
 
-  // × removes it: empty list, outline icon.
   await page.getByRole("button", { name: `Remove bookmark: ${PAGE}` }).click();
   await expect(entries(page)).toHaveCount(0);
   await expect(sidebar(page)).toContainText("No bookmarks yet");
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  expect(await savedBookmarks(page)).toEqual([]);
 });
 
 test("the toolbar button toggles the bookmark off again", async ({ page }) => {
@@ -83,6 +108,54 @@ test("the toolbar button toggles the bookmark off again", async ({ page }) => {
   await toggle(page).click();
   await expect(entries(page)).toHaveCount(0);
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a failed save shows a toast, and the next toggle still works", async ({ page }) => {
+  await openBook(page);
+  await openTab(page);
+  // Fail the next id generation once (as when crypto.randomUUID is missing outside a secure context).
+  await page.evaluate(() => {
+    const original = crypto.randomUUID.bind(crypto);
+    let failed = false;
+    crypto.randomUUID = (() => {
+      if (failed) return original();
+      failed = true;
+      throw new TypeError("crypto.randomUUID is not a function");
+    }) as typeof crypto.randomUUID;
+  });
+  await toggle(page).click();
+  await expect(page.getByText("Couldn't save the bookmark.", { exact: true })).toBeVisible();
+  await expect(entries(page)).toHaveCount(0);
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  expect(await savedBookmarks(page)).toEqual([]);
+
+  await toggle(page).click();
+  await expect(entries(page)).toHaveCount(1);
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  expect(await savedBookmarks(page)).toHaveLength(1);
+});
+
+test("rapid toggles are applied in order and never create duplicates", async ({ page }) => {
+  await openBook(page);
+  await openTab(page);
+  // Three clicks in one task, before React can re-render: add, remove, add.
+  await toggle(page).evaluate((el: HTMLButtonElement) => {
+    el.click();
+    el.click();
+    el.click();
+  });
+  await expect(entries(page)).toHaveCount(1);
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await savedBookmarks(page)).length).toBe(1);
+
+  // Two more: remove then add, so still exactly one.
+  await toggle(page).evaluate((el: HTMLButtonElement) => {
+    el.click();
+    el.click();
+  });
+  await expect(entries(page)).toHaveCount(1);
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  expect(await savedBookmarks(page)).toHaveLength(1);
 });
 
 test("dark theme: bookmarks tab", async ({ page }) => {
