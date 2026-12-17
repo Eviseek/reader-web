@@ -14,6 +14,7 @@ import type {
 } from "../reader";
 import { normalizedText, offsetOfPoint, rangeFromOffsets, trimSpan } from "../text-offsets";
 import type { DrawAnnotationDetail, DrawFn, FoliateBook, FoliateView, RelocateDetail } from "./foliate-types";
+import type { ReaderTestHook } from "../test-hook";
 import { openEpub } from "./load-book";
 import { bookMetadata } from "./metadata";
 import { flattenToc } from "./page-map";
@@ -29,11 +30,7 @@ const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
 
 /** What a drawn highlight covers, for the e2e test hook (Review Focus 2). */
 type DrawnOverlay = { range: Range; element: SVGElement };
-/** Dev/test only: lets e2e tests navigate and inspect the drawn highlights. */
-type TestHook = {
-  goTo(target: { charOffset: number } | { cfi: string }): Promise<void>;
-  highlightOverlay(): { text: string; drawn: number[][]; live: number[][]; visible: boolean }[];
-};
+/** Install window.__readerTest (see ../test-hook.ts) outside production builds. */
 const TEST_HOOK = process.env.NODE_ENV !== "production";
 
 type Handlers = { relocate: Set<(e: RelocateEvent) => void>; selection: Set<(e: SelectionEvent) => void> };
@@ -50,7 +47,7 @@ export class FoliateReader implements Reader {
   private drawn = new Map<string, Highlight>();
   /** cfi → the range and SVG drawn for it; only kept for the test hook. */
   private drawnOverlay = new Map<string, DrawnOverlay>();
-  private testHook: TestHook | null = null;
+  private testHook: ReaderTestHook | null = null;
   /** The selection last emitted, until it is cleared, so it isn't handled twice. */
   private lastEmitted: { doc: Document; start: number; end: number } | null = null;
   private searchGeneration = 0;
@@ -133,8 +130,7 @@ export class FoliateReader implements Reader {
     this.highlights = []; // a reused reader must not draw the previous book's spans
     this.drawn.clear();
     this.drawnOverlay.clear();
-    const w = window as { __readerTest?: TestHook };
-    if (this.testHook && w.__readerTest === this.testHook) delete w.__readerTest;
+    if (this.testHook && window.__readerTest === this.testHook) delete window.__readerTest;
     this.testHook = null;
   }
 
@@ -450,7 +446,7 @@ export class FoliateReader implements Reader {
   }
 
   private installTestHook(): void {
-    const hook: TestHook = {
+    const hook: ReaderTestHook = {
       goTo: (target) => this.goTo(target),
       highlightOverlay: () => {
         const viewBox = this.view?.getBoundingClientRect();
@@ -474,7 +470,7 @@ export class FoliateReader implements Reader {
       },
     };
     this.testHook = hook;
-    (window as { __readerTest?: TestHook }).__readerTest = hook;
+    window.__readerTest = hook;
   }
 
   private async goToOffset(charOffset: number, knownIndex?: number): Promise<void> {

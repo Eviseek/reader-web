@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { highlightOverlay, readerGoTo } from "./reader-hook";
 
 // Fixture facts: "truth universally acknowledged" is in section 1 at absolute offset 29959,
 // on virtual page 20, right after the "Chapter I." heading (fixture-facts.md).
@@ -14,17 +15,6 @@ const sidebar = (page: Page) => page.getByTestId("sidebar");
 const cards = (page: Page) => page.getByTestId("highlight-card");
 const cardTexts = (page: Page) => page.getByTestId("highlight-text");
 
-type OverlayEntry = { text: string; drawn: number[][]; live: number[][]; visible: boolean };
-type TestHook = {
-  goTo(target: { charOffset: number } | { cfi: string }): Promise<void>;
-  highlightOverlay(): OverlayEntry[];
-};
-declare global {
-  interface Window {
-    __readerTest?: TestHook;
-  }
-}
-
 /** Imports Pride and Prejudice into an empty library, opens it and shows the first sentence. */
 async function openAtPhrase(page: Page) {
   await page.goto("/");
@@ -37,8 +27,7 @@ async function openAtPhrase(page: Page) {
 }
 
 async function goToPhrase(page: Page) {
-  await page.waitForFunction(() => !!window.__readerTest);
-  await page.evaluate((charOffset) => window.__readerTest!.goTo({ charOffset }), PHRASE_OFFSET);
+  await readerGoTo(page, { charOffset: PHRASE_OFFSET });
   await expect(footer(page)).toContainText("p. 20 of 489", { timeout: 15_000 });
 }
 
@@ -105,7 +94,7 @@ const hasSelection = (page: Page) =>
     return !!sel && !sel.isCollapsed;
   });
 
-const overlay = (page: Page) => page.evaluate(() => window.__readerTest?.highlightOverlay() ?? []);
+const overlay = highlightOverlay;
 
 /** Highlight rows saved in IndexedDB (database "reader"), live ones only. */
 const savedHighlights = (page: Page) =>
