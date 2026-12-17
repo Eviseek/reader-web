@@ -1,0 +1,375 @@
+import { sectionIndexOf, type Highlight, type Locator, type PageMap } from "@reader/shared";
+// Side effect: registers the <foliate-view> custom element (and, lazily, <foliate-paginator>).
+import "../../../../vendor/foliate-js/view.js";
+import { Overlayer as OverlayerJs } from "../../../../vendor/foliate-js/overlayer.js";
+import type {
+  Appearance,
+  BookInfo,
+  Reader,
+  RelocateEvent,
+  SearchGroup,
+  SearchOptions,
+  SelectionEvent,
+} from "../reader";
+import { normalizedText, offsetOfPoint, rangeFromOffsets } from "../text-offsets";
+import type { DrawAnnotationDetail, DrawFn, FoliateBook, FoliateView, RelocateDetail } from "./foliate-types";
+import { openEpub } from "./load-book";
+import { bookMetadata } from "./metadata";
+import { flattenToc } from "./page-map";
+import { HIGHLIGHT, SEARCH_COLOR, bookCss } from "./styles";
+
+const Overlayer = OverlayerJs as unknown as { highlight: DrawFn; outline: DrawFn };
+
+const FLASH_KEY = "reader-flash";
+const FLASH_MS = 1200;
+const CONTEXT_CHARS = 40;
+const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
+
+type Handlers = { relocate: Set<(e: RelocateEvent) => void>; selection: Set<(e: SelectionEvent) => void> };
+
+export class FoliateReader implements Reader {
+  private container: HTMLElement | null = null;
+  private view: FoliateView | null = null;
+  private book: FoliateBook | null = null;
+  private pageMap: PageMap | null = null;
+  private layout: { pages: 1 | 2; textSize: number } = { pages: 2, textSize: 100 };
+  private appearance: Appearance = { theme: "light", font: "publisher" };
+  private highlights: Highlight[] = [];
+  /** cfi → highlight, for annotations drawn in the currently loaded section. */
+  private drawn = new Map<string, Highlight>();
+  private searchGeneration = 0;
+  private flashTimer: ReturnType<typeof setTimeout> | undefined;
+  private handlers: Handlers = { relocate: new Set(), selection: new Set() };
+
+  mount(el: HTMLElement): void {
+    this.container = el;
+    if (this.view && this.view.parentElement !== el) el.append(this.view);
+  }
+
+  async open(file: Blob, pageMap: PageMap): Promise<BookInfo> {
+    this.close();
+    const book = await openEpub(file);
+    const view = document.createElement("foliate-view") as FoliateView;
+    view.style.display = "block";
+    view.style.width = "100%";
+    view.style.height = "100%";
+    this.book = book;
+    this.pageMap = pageMap;
+    this.view = view;
+
+    view.addEventListener("load", (e) => {
+      const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail;
+      this.onSectionLoad(doc, index);
+    });
+    view.addEventListener("relocate", (e) => this.onRelocate((e as CustomEvent<RelocateDetail>).detail));
+    view.addEventListener("create-overlay", () => {
+      // The overlayer is attached right after this event returns; draw on the next microtask.
+      this.drawn.clear();
+      queueMicrotask(() => this.drawHighlights());
+    });
+    view.addEventListener("draw-annotation", (e) => {
+      const { draw, annotation } = (e as CustomEvent<DrawAnnotationDetail>).detail;
+      if (this.drawn.has(annotation.value)) draw(Overlayer.highlight, { color: HIGHLIGHT[this.appearance.theme].color });
+    });
+
+    this.container?.append(view);
+    await view.open(book);
+    view.renderer.setAttribute("flow", "paginated");
+    this.applyLayout();
+    this.applyAppearance();
+
+    const name = file instanceof File ? file.name : "";
+    const { title, author, meta } = bookMetadata(book, name);
+    return {
+      title,
+      author,
+      meta,
+      toc: flattenToc(book.toc),
+      sectionHrefs: book.sections.map((s) => s.id),
+    };
+  }
+
+  close(): void {
+    this.searchGeneration++;
+    clearTimeout(this.flashTimer);
+    if (this.view) {
+      this.view.close();
+      this.view.remove();
+    }
+    this.book?.destroy?.();
+    this.view = null;
+    this.book = null;
+    this.pageMap = null;
+    this.drawn.clear();
+  }
+
+  async goTo(target: Locator | { charOffset: number } | { href: string } | { cfi: string }): Promise<void> {
+    const view = this.view;
+    if (!view) return;
+    if ("charOffset" in target) return this.goToOffset(target.charOffset);
+    if ("href" in target) {
+      const loc = target as Locator;
+      if (loc.cfi && (await view.goTo(loc.cfi))) return;
+      const map = this.pageMap;
+      const i = map ? sectionIndexOf(map, loc.href) : -1;
+      if (map && i >= 0 && typeof loc.progression === "number") {
+        const s = map.sections[i];
+        return this.goToOffset(s.firstChar + Math.round(loc.progression * s.charCount), i);
+      }
+      await view.goTo(loc.href);
+      return;
+    }
+    await view.goTo(target.cfi);
+  }
+
+  next(): Promise<void> {
+    return this.view?.next() ?? Promise.resolve();
+  }
+
+  prev(): Promise<void> {
+    return this.view?.prev() ?? Promise.resolve();
+  }
+
+  setLayout(o: { pages: 1 | 2; textSize: number }): void {
+    this.layout = { ...o };
+    this.applyLayout();
+    this.applyStyles();
+  }
+
+  setAppearance(a: Appearance): void {
+    this.appearance = { ...a };
+    this.applyAppearance();
+  }
+
+  setHighlights(hs: Highlight[]): void {
+    this.highlights = hs.filter((h) => !h.deletedAt);
+    this.drawHighlights();
+  }
+
+  clearSelection(): void {
+    this.view?.deselect();
+  }
+
+  search(q: string, o: SearchOptions): AsyncIterable<SearchGroup> {
+    // Bump the generation now (not on first next()) so an older search stops at once.
+    return this.searchGroups(++this.searchGeneration, q, o);
+  }
+
+  private async *searchGroups(generation: number, q: string, o: SearchOptions): AsyncGenerator<SearchGroup> {
+    const view = this.view;
+    const book = this.book;
+    if (!view || !book || !q.trim()) return;
+    const results = view.search({
+      query: q,
+      matchCase: o.matchCase,
+      matchWholeWords: o.wholeWords,
+      draw: Overlayer.outline,
+      drawOptions: { color: SEARCH_COLOR[this.appearance.theme], width: 2 },
+    });
+    // Returning from the loop (a newer search, clearSearch, or the consumer breaking) calls results.return().
+    for await (const r of results) {
+      if (generation !== this.searchGeneration) return;
+      if (typeof r !== "object" || !("subitems" in r) || !r.subitems.length) continue;
+      const index = view.resolveCFI(r.subitems[0].cfi).index;
+      yield {
+        label: r.label || this.sectionLabel(index),
+        href: book.sections[index]?.id ?? "",
+        matches: r.subitems.map(({ cfi, excerpt }) => ({
+          cfi,
+          before: excerpt.pre,
+          match: excerpt.match,
+          after: excerpt.post,
+        })),
+      };
+    }
+  }
+
+  clearSearch(): void {
+    this.searchGeneration++;
+    this.view?.clearSearch();
+  }
+
+  flash(cfi: string): void {
+    const view = this.view;
+    if (!view) return;
+    const contents = view.renderer.getContents()[0];
+    if (!contents?.overlayer) return;
+    let range: Range | null = null;
+    try {
+      const resolved = view.resolveCFI(cfi);
+      if (resolved.index !== contents.index) return;
+      const anchor = resolved.anchor(contents.doc);
+      // Not `instanceof Range`: the range belongs to the iframe's realm, not ours.
+      range = anchor && typeof anchor === "object" && "collapsed" in anchor ? anchor : null;
+    } catch {
+      return;
+    }
+    if (!range) return;
+    const { overlayer } = contents;
+    const color = SEARCH_COLOR[this.appearance.theme];
+    clearTimeout(this.flashTimer);
+    overlayer.add(FLASH_KEY, range, (rects) => {
+      const g = Overlayer.highlight(rects, { color });
+      g.style.opacity = "0.35";
+      g.style.mixBlendMode = "normal";
+      return g;
+    });
+    this.flashTimer = setTimeout(() => overlayer.remove(FLASH_KEY), FLASH_MS);
+  }
+
+  on(e: "relocate", h: (e: RelocateEvent) => void): () => void;
+  on(e: "selection", h: (e: SelectionEvent) => void): () => void;
+  on(e: "relocate" | "selection", h: ((e: RelocateEvent) => void) | ((e: SelectionEvent) => void)): () => void {
+    const set = this.handlers[e] as Set<typeof h>;
+    set.add(h);
+    return () => set.delete(h);
+  }
+
+  // ---- internals ----
+
+  private applyLayout(): void {
+    this.view?.renderer?.setAttribute("max-column-count", String(this.layout.pages));
+  }
+
+  private applyStyles(): void {
+    this.view?.renderer?.setStyles(bookCss(this.appearance, this.layout, location.origin));
+  }
+
+  private applyAppearance(): void {
+    const view = this.view;
+    if (!view) return;
+    const h = HIGHLIGHT[this.appearance.theme];
+    view.style.setProperty("--overlayer-highlight-opacity", h.opacity);
+    view.style.setProperty("--overlayer-highlight-blend-mode", h.blendMode);
+    this.applyStyles();
+    this.drawHighlights(); // the color is chosen per theme at draw time
+  }
+
+  private sectionLabel(index: number): string {
+    const s = this.pageMap?.sections[index];
+    const entry = s && this.pageMap?.toc.filter((t) => t.charOffset <= s.firstChar).at(-1);
+    return entry ? entry.label : `Section ${index + 1}`;
+  }
+
+  /** The loaded section, with the overlayer if it is attached yet. */
+  private current() {
+    const contents = this.view?.renderer?.getContents()[0];
+    const section = contents && this.pageMap?.sections[contents.index];
+    return contents && section ? { ...contents, section } : null;
+  }
+
+  /** Re-draws `this.highlights` that fall in the loaded section, computing CFIs from spans. */
+  private drawHighlights(): void {
+    const view = this.view;
+    const cur = this.current();
+    if (!view || !cur?.overlayer) return;
+    for (const cfi of this.drawn.keys()) void view.deleteAnnotation({ value: cfi });
+    this.drawn.clear();
+    const { firstChar, charCount } = cur.section;
+    for (const h of this.highlights) {
+      const start = h.span.start - firstChar;
+      const end = h.span.end - firstChar;
+      if (end <= 0 || start >= charCount) continue;
+      const range = rangeFromOffsets(cur.doc, start, end);
+      if (range.collapsed) continue;
+      const cfi = view.getCFI(cur.index, range);
+      this.drawn.set(cfi, h);
+      void view.addAnnotation({ value: cfi });
+    }
+  }
+
+  private onRelocate(detail: RelocateDetail): void {
+    const view = this.view;
+    const map = this.pageMap;
+    const cur = this.current();
+    if (!view || !map || !cur) return;
+    const index = detail.section?.current ?? cur.index;
+    const section = map.sections[index];
+    if (!section) return;
+    const range = detail.range;
+    const doc = range?.startContainer.ownerDocument ?? cur.doc;
+    const local = range ? Math.min(offsetOfPoint(doc, range.startContainer, range.startOffset), section.charCount) : 0;
+    const charOffset = section.firstChar + local;
+    let cfi = detail.cfi;
+    if (range) {
+      const start = range.cloneRange();
+      start.collapse(true);
+      cfi = view.getCFI(index, start);
+    }
+    const locator: Locator = {
+      href: section.href,
+      progression: section.charCount ? local / section.charCount : 0,
+      totalProgression: map.totalChars ? charOffset / map.totalChars : 0,
+      cfi,
+      text: { after: normalizedText(doc).slice(local, local + 120) },
+    };
+    const event: RelocateEvent = { locator, charOffset, tocHref: detail.tocItem?.href ?? undefined };
+    for (const h of this.handlers.relocate) h(event);
+  }
+
+  private onSectionLoad(doc: Document, index: number): void {
+    const emit = () => setTimeout(() => this.emitSelection(doc, index), 0);
+    doc.addEventListener("pointerup", emit);
+    doc.addEventListener("keyup", (e) => {
+      if (e.shiftKey || e.key === "Shift") emit();
+    });
+  }
+
+  private emitSelection(doc: Document, index: number): void {
+    const view = this.view;
+    const section = this.pageMap?.sections[index];
+    const sel = doc.getSelection();
+    if (!view || !section || !sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0);
+    const text = normalizedText(doc);
+    let start = offsetOfPoint(doc, range.startContainer, range.startOffset);
+    let end = offsetOfPoint(doc, range.endContainer, range.endOffset);
+    while (start < end && isSpace(text[start])) start++;
+    while (end > start && isSpace(text[end - 1])) end--;
+    if (start >= end) return; // whitespace-only selection (Review Focus 4)
+    const selected = text.slice(start, end);
+    const map = this.pageMap!;
+    const absStart = section.firstChar + start;
+    const event: SelectionEvent = {
+      span: { start: absStart, end: section.firstChar + end },
+      text: selected,
+      locator: {
+        href: section.href,
+        progression: section.charCount ? start / section.charCount : 0,
+        totalProgression: map.totalChars ? absStart / map.totalChars : 0,
+        cfi: view.getCFI(index, rangeFromOffsets(doc, start, end)),
+        text: {
+          before: text.slice(Math.max(0, start - CONTEXT_CHARS), start),
+          highlight: selected,
+          after: text.slice(end, end + CONTEXT_CHARS),
+        },
+      },
+    };
+    for (const h of this.handlers.selection) h(event);
+  }
+
+  private async goToOffset(charOffset: number, knownIndex?: number): Promise<void> {
+    const view = this.view;
+    const map = this.pageMap;
+    const book = this.book;
+    if (!view || !map || !book) return;
+    if (charOffset <= 0 && knownIndex === undefined) {
+      const first = Math.max(0, book.sections.findIndex((s) => s.linear !== "no"));
+      await view.renderer.goTo({ index: first, anchor: 0 });
+      return;
+    }
+    const index = knownIndex ?? sectionOfOffset(map, charOffset);
+    if (index < 0) return;
+    const s = map.sections[index];
+    const local = Math.min(Math.max(charOffset - s.firstChar, 0), s.charCount);
+    await view.renderer.goTo({ index, anchor: (doc: Document) => rangeFromOffsets(doc, local, local) });
+  }
+}
+
+/** Section containing an absolute offset; past the end → the last non-empty section. */
+function sectionOfOffset(map: PageMap, charOffset: number): number {
+  const i = map.sections.findIndex((s) => charOffset >= s.firstChar && charOffset < s.firstChar + s.charCount);
+  if (i >= 0) return i;
+  for (let k = map.sections.length - 1; k >= 0; k--) if (map.sections[k].charCount > 0) return k;
+  return map.sections.length - 1;
+}
