@@ -7,5 +7,6 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint",
     "e2e": "pnpm --filter web e2e"
-  }
+  },
+  "packageManager": "pnpm@12.29.0"
 }
