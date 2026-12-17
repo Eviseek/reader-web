@@ -1,0 +1,7 @@
+node_modules/
+.next/
+.DS_Store
+.superpowers/
+*.tsbuildinfo
+test-results/
+playwright-report/
