@@ -109,16 +109,46 @@ test("Match case: lowercase 'netherfield' has no matches, case-insensitive finds
   await expect(sidebar(page).getByText("No matches")).toHaveCount(0);
 });
 
-test("Whole words: 'the' never matches inside a longer word", async ({ page }) => {
+/** Waits for the first card, then for the search to finish streaming. */
+async function settled(page: Page) {
+  await expect(cards(page).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Searching…")).toHaveCount(0, { timeout: 60_000 });
+}
+
+test("Whole words: 'the' never matches inside a longer word, and finds fewer than without", async ({ page }) => {
   await openSearch(page);
+  await field(page).fill("the");
+  await settled(page);
+  const looseCount = await cards(page).count();
+
   await openOptions(page);
   await sidebar(page).getByLabel("Whole words").check();
-  await field(page).fill("the");
-  await expect(cards(page).first()).toBeVisible({ timeout: 15_000 });
-  await expect(groups(page).nth(1)).toBeVisible({ timeout: 15_000 });
-  const matches = await page.getByTestId("search-match").allTextContents();
-  expect(matches.length).toBeGreaterThan(5);
-  for (const m of matches) expect(m.toLowerCase()).toBe("the");
+  // The old results disappear while the new search starts; wait for the new ones.
+  await settled(page);
+  const strictCount = await cards(page).count();
+  expect(strictCount).toBeGreaterThan(5);
+  expect(strictCount).toBeLessThan(looseCount);
+
+  // The letters around each match (excerpts end/start with an ellipsis or a space) are not letters.
+  const letter = /\p{L}/u;
+  const befores = await page.getByTestId("search-before").allTextContents();
+  const afters = await page.getByTestId("search-after").allTextContents();
+  expect(befores).toHaveLength(strictCount);
+  for (const b of befores) expect(b.slice(-1)).not.toMatch(letter);
+  for (const a of afters) expect(a.slice(0, 1)).not.toMatch(letter);
+});
+
+test("results are grouped under the chapter the match is in", async ({ page }) => {
+  await openSearch(page);
+  await field(page).fill("Netherfield");
+  await settled(page);
+  const labels = (await groups(page).locator("button[aria-expanded]").allTextContents()).map((t) => t.replace(/\d+$/, "").trim());
+  // The first Netherfield is in chapter I, not under the title block that shares its file.
+  expect(labels[0]).toBe("Chapter I.");
+  expect(labels).not.toContain("PRIDE. and PREJUDICE");
+  expect(labels.some((l) => /CHAPTER III\.$/.test(l))).toBe(true);
+  // One heading per chapter: no label repeats.
+  expect(new Set(labels).size).toBe(labels.length);
 });
 
 test("the clear button returns to the chapter list", async ({ page }) => {

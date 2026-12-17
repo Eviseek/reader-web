@@ -101,6 +101,12 @@ function SearchResults({
   const { query, groups, running, done, error } = search;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [lastClicked, setLastClicked] = useState<string | null>(null);
+  // A new query starts with every group expanded (adjusting state during render, per React docs).
+  const [collapsedFor, setCollapsedFor] = useState(query);
+  if (collapsedFor !== query) {
+    setCollapsedFor(query);
+    setCollapsed(new Set());
+  }
 
   if (!query.trim()) return null;
 
@@ -152,11 +158,11 @@ function SearchResults({
                       className="w-full rounded-lg bg-muted/50 px-2.5 py-2 text-left text-sm leading-snug outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-[selected]:bg-muted dark:bg-white/5 dark:hover:bg-white/10 dark:data-[selected]:bg-white/15"
                     >
                       {/* foliate's excerpt already carries the leading and trailing ellipses */}
-                      {m.before}
+                      <span data-testid="search-before">{m.before}</span>
                       <b data-testid="search-match" className={MATCH}>
                         {m.match}
                       </b>
-                      {m.after}
+                      <span data-testid="search-after">{m.after}</span>
                     </button>
                   </li>
                 ))}
