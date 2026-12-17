@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { Book } from "@reader/shared";
+import type { Book, Highlight } from "@reader/shared";
 import type { BookInfo, Reader, RelocateEvent } from "@/lib/reader/reader";
 
 export type ReaderContextValue = {
@@ -13,6 +13,8 @@ export type ReaderContextValue = {
   info: BookInfo | null;
   /** The latest position; null until the first page is shown. */
   relocate: RelocateEvent | null;
+  /** The book's live highlights, sorted by position. */
+  highlights: Highlight[];
   /**
    * Whether the sidebar is shown right now. Below 768 px it starts closed on every load and
    * its state is not saved; on wider screens it follows the saved `sidebarOpen` setting.

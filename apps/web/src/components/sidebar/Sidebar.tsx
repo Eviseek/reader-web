@@ -6,6 +6,7 @@ import { useReaderSettings } from "@/lib/settings";
 import { useReaderContext } from "../reader/reader-context";
 import { BookHeader } from "./BookHeader";
 import { ChapterList } from "./ChapterList";
+import { HighlightList } from "./HighlightList";
 import { SidebarTabs, type SidebarTab } from "./SidebarTabs";
 
 export const SIDEBAR_WIDTH = 280;
@@ -36,8 +37,8 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [overlay, close]);
 
-  const jump = (charOffset: number) => {
-    void reader?.goTo({ charOffset });
+  const jump = (target: { charOffset: number } | { cfi: string }) => {
+    void reader?.goTo(target);
     if (overlay) sidebar.close();
   };
 
@@ -81,8 +82,8 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
       <BookHeader book={book} />
 
       <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
-        {tab === "chapters" && <ChapterList onJump={jump} />}
-        {tab === "highlights" && <EmptyPanel>No highlights yet</EmptyPanel>}
+        {tab === "chapters" && <ChapterList onJump={(charOffset) => jump({ charOffset })} />}
+        {tab === "highlights" && <HighlightList onJump={jump} empty={<EmptyPanel>No highlights yet</EmptyPanel>} />}
         {tab === "bookmarks" && <EmptyPanel>No bookmarks yet</EmptyPanel>}
       </div>
 

@@ -215,3 +215,18 @@ export function offsetOfElement(doc: Document, id: string): number | undefined {
   const i = Array.prototype.indexOf.call(parent.childNodes, el) as number;
   return offsetOfPoint(doc, parent, i);
 }
+
+const isSpaceChar = (c: string | undefined) => c !== undefined && /\s/.test(c);
+
+/**
+ * A selection's local span in `text` (normalizedText of its section), clamped to the
+ * section's `limit` (its page-map charCount) and trimmed of edge whitespace.
+ * Null when nothing visible is left (an empty or whitespace-only selection).
+ */
+export function trimSpan(text: string, start: number, end: number, limit: number): { start: number; end: number } | null {
+  let e = Math.min(end, limit);
+  let s = Math.min(start, e);
+  while (s < e && isSpaceChar(text[s])) s++;
+  while (e > s && isSpaceChar(text[e - 1])) e--;
+  return s < e ? { start: s, end: e } : null;
+}

@@ -5,6 +5,7 @@ import { ArrowLeft, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppearanceMenu } from "./AppearanceMenu";
 import { LayoutControls } from "./LayoutControls";
+import { SelectModeMenu } from "./SelectModeMenu";
 import { useReaderContext } from "./reader-context";
 
 /** ☰, ← Library, title | [bookmark][select mode] | 1/2 pages | A− % A+ | Aa */
@@ -31,8 +32,10 @@ export function TopBar() {
       </Link>
       <h1 className="min-w-0 flex-1 truncate px-1 font-serif text-sm font-medium sm:text-base">{book.title}</h1>
 
-      {/* Icon group: the bookmark button (Task 11) and the select-mode menu (Task 10) go here. */}
-      <div data-slot="reader-actions" className="flex items-center gap-0.5" />
+      {/* Icon group: the bookmark button (Task 11) goes left of the select-mode menu. */}
+      <div data-slot="reader-actions" className="flex items-center gap-0.5">
+        <SelectModeMenu />
+      </div>
 
       <LayoutControls />
 

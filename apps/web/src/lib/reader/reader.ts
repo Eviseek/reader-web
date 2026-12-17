@@ -12,6 +12,8 @@ export type BookInfo = { title: string; author: string; meta: BookMeta; toc: Toc
 export type RelocateEvent = { locator: Locator; charOffset: number; tocHref?: string };
 /** Already trimmed; a whitespace-only selection is never emitted. */
 export type SelectionEvent = { span: Span; text: string; locator: Locator };
+/** A span's visible text and a Locator for its start (CFI of the span in its first section). */
+export type SpanDescription = { text: string; locator: Locator };
 export type SearchOptions = { matchCase: boolean; wholeWords: boolean };
 export type SearchMatch = { cfi: string; before: string; match: string; after: string };
 export type SearchGroup = { label: string; href: string; matches: SearchMatch[] };
@@ -34,6 +36,11 @@ export interface Reader {
   /** Replaces all drawn highlights. Drawn from `span`, so they survive layout changes. */
   setHighlights(hs: Highlight[]): void;
   clearSelection(): void;
+  /**
+   * Text and locator for an absolute span, read from the loaded section documents.
+   * Null (never throws) when any part of the span is in a section that isn't loaded.
+   */
+  describeSpan(span: Span): SpanDescription | null;
   /** Streams one group per section with matches. A new search or clearSearch() stops the old one. */
   search(q: string, o: SearchOptions): AsyncIterable<SearchGroup>;
   clearSearch(): void;
