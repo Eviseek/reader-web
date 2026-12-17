@@ -6,7 +6,7 @@ import type { Book } from "@reader/shared";
 import { Button } from "@/components/ui/button";
 import { parseEpub } from "@/lib/reader/import-book";
 import { DUPLICATE_MESSAGE, GENERIC_IMPORT_MESSAGE, importErrorMessage } from "@/lib/reader/import-messages";
-import { DuplicateBookError } from "@/lib/store/library-store";
+import { DuplicateBookError, StorageQuotaError, StorageUnavailableError } from "@/lib/store/library-store";
 import { useLibraryStore } from "@/lib/store/store-context";
 import { BookCard } from "./BookCard";
 import { ImportDropzone } from "./ImportDropzone";
@@ -17,6 +17,8 @@ export function LibraryGrid() {
   const store = useLibraryStore();
   // null = still loading, so the empty state doesn't flash before the first read.
   const [entries, setEntries] = useState<Entry[] | null>(null);
+  // Set when the library can't be read at all; shown instead of the empty-state invitation.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<Entry[]> => {
     const books = await store.listBooks();
@@ -33,10 +35,11 @@ export function LibraryGrid() {
   const refresh = useCallback(async () => {
     try {
       setEntries(await load());
+      setLoadError(null);
     } catch (e) {
       console.error("Failed to load the library", e);
-      setEntries([]);
-      toast.error("Couldn't load your library.");
+      const known = e instanceof StorageUnavailableError || e instanceof StorageQuotaError;
+      setLoadError(known ? importErrorMessage(e) : "Couldn't load your library.");
     }
   }, [load]);
 
@@ -99,12 +102,17 @@ export function LibraryGrid() {
             <h1 className="font-serif text-3xl tracking-tight">Library</h1>
             <Button onClick={openPicker}>Add book</Button>
           </header>
-          {entries?.length === 0 && (
+          {loadError && (
+            <p role="alert" data-testid="library-error" className="py-24 text-center font-serif text-lg text-destructive">
+              {loadError}
+            </p>
+          )}
+          {!loadError && entries?.length === 0 && (
             <p className="py-24 text-center font-serif text-lg text-muted-foreground">
               Your library is empty. Drop an EPUB here or click Add book.
             </p>
           )}
-          {entries && entries.length > 0 && (
+          {!loadError && entries && entries.length > 0 && (
             <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {entries.map(({ book, cover, percent }) => (
                 <BookCard key={book.id} book={book} cover={cover} percent={percent} onDelete={onDelete} />

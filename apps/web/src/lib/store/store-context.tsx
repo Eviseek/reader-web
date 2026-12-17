@@ -11,7 +11,9 @@ import type { LibraryStore } from "./library-store";
 // until mount would drop the whole page from the server render).
 let clientStore: LibraryStore | undefined;
 const lazyStore = new Proxy({} as LibraryStore, {
-  get: (_target, method: string) => {
+  get: (_target, method) => {
+    // Guard `then` (so `await store` isn't treated as a thenable) and symbols (inspection, coercion).
+    if (typeof method !== "string" || method === "then") return undefined;
     return (...args: unknown[]) => {
       clientStore ??= createLocalStore();
       const fn = clientStore[method as keyof LibraryStore] as (...a: unknown[]) => unknown;

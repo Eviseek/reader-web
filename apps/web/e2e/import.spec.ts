@@ -45,10 +45,11 @@ const badFiles = [
 
 for (const [file, message] of badFiles) {
   test(`${file} shows an error toast and leaves the library untouched`, async ({ page }) => {
+    await addBook(page, "no-meta.epub");
+    await expect(cards(page)).toHaveCount(1);
     await addBook(page, file);
     await expect(page.getByText(message)).toBeVisible();
-    await expect(cards(page)).toHaveCount(0);
-    await expect(page.getByText("Your library is empty.")).toBeVisible();
+    await expect(cards(page)).toHaveCount(1);
   });
 }
 
