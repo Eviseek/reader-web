@@ -26,14 +26,20 @@ export function BottomBar() {
   const total = totalPages(map);
   // The page being previewed while dragging; null when not scrubbing.
   const [scrub, setScrub] = useState<number | null>(null);
-  // The last slider target and the position it landed on; it applies while that position is shown.
+  // The last slider target and the position it landed on. Cleared by the first relocate to any
+  // other position, so a later visit to the same spread (keys, sidebar) shows the real page.
   const [held, setHeld] = useState<{ page: number; offset: number } | null>(null);
-  // The latest position, read right after a jump resolves (before React has re-rendered).
-  const landed = useRef<number | null>(null);
+  // The slider target whose jump is in flight; the next relocate binds it to where it landed.
+  const pending = useRef<number | null>(null);
+  // The latest position, for a jump that lands where the reader already was (no relocate).
+  const latest = useRef<number | null>(null);
   useEffect(() => {
     if (!reader) return;
     return reader.on("relocate", (e) => {
-      landed.current = e.charOffset;
+      latest.current = e.charOffset;
+      const page = pending.current;
+      pending.current = null;
+      setHeld((h) => (page !== null ? { page, offset: e.charOffset } : h && h.offset !== e.charOffset ? null : h));
     });
   }, [reader]);
 
@@ -45,11 +51,23 @@ export function BottomBar() {
   // A keyboard step keeps focus on the slider, so the user can keep stepping; a pointer
   // commit (drag release, track click) moves it to the book, so Space turns the page.
   const commit = (page: number, focusBook: boolean) => {
+    pending.current = page;
     jump({ charOffset: pageStartOffset(map, page) }, { focusBook })
       .then(() => {
-        if (landed.current !== null) setHeld({ page, offset: landed.current });
+        // Assumption (observed, not guaranteed): foliate emits the landing relocate before goTo
+        // resolves, and the listener above has already bound the hold. Still pending means no
+        // relocate came: the jump stayed on the shown spread, so hold the target there. If the
+        // relocate were late instead, it would differ from this offset and clear the hold, so
+        // the bar falls back to the real position rather than a wrong held page.
+        if (pending.current !== page) return;
+        pending.current = null;
+        const at = latest.current;
+        if (at !== null) setHeld({ page, offset: at });
       })
-      .catch((e: unknown) => console.error("Slider jump failed", e))
+      .catch((e: unknown) => {
+        if (pending.current === page) pending.current = null;
+        console.error("Slider jump failed", e);
+      })
       // Keep previewing the target until the jump has landed, so the count doesn't flick back.
       .finally(() => setScrub(null));
   };

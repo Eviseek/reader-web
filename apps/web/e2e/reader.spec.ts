@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { PAGE_SIZE } from "@reader/shared";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
+import { readerGoTo } from "./reader-hook";
 
 // Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 489 virtual pages.
 const TOTAL = 489;
@@ -164,6 +165,36 @@ test("bottom bar", async ({ page }) => {
   await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`, { timeout: 15_000 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "ui-04-bottom-bar.png") });
+});
+
+test("bottom bar: the slider's target page is dropped once the reader moves", async ({ page }) => {
+  // Two pages: a spread holds ~3 virtual pages, so the jump to the last page lands on a spread
+  // that starts earlier. The bar shows the slider's target only until the reader moves.
+  await openBook(page);
+  await expect.poll(() => columnCount(page)).toBe("2");
+  const slider = page.getByRole("slider", { name: "Page" });
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(pageCount(page)).toHaveText(`${TOTAL}/${TOTAL}`, { timeout: 15_000 });
+  // The reader's own position (saved 500 ms later) is earlier than the target.
+  await expect.poll(() => savedPage(page), { timeout: 10_000 }).toBeLessThan(TOTAL);
+  const landed = (await savedPage(page))!;
+
+  // Move away with the keys (focus in the book), then come back to the very same spread with a
+  // non-slider jump (as the sidebar or a bookmark would). Key turns can't be used to come back:
+  // they land on their own spread grid, not on the slider jump's spread.
+  await page.getByTestId("book-area").focus();
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    expect(await currentPage(page)).toBeLessThan(landed);
+  }).toPass({ intervals: [500], timeout: 15_000 });
+  await readerGoTo(page, { charOffset: (TOTAL - 1) * PAGE_SIZE });
+
+  // Same spread as the slider jump, but reached another way: the count is the reader's position.
+  await expect(pageCount(page)).toHaveText(`${landed}/${TOTAL}`, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await expect(pageCount(page)).toHaveText(`${landed}/${TOTAL}`);
+  await expect.poll(() => savedPage(page), { timeout: 10_000 }).toBe(landed);
 });
 
 test("all page keys turn pages", async ({ page }) => {
