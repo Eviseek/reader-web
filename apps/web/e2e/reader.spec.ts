@@ -421,6 +421,48 @@ test.describe("auto-hide", () => {
     await page.mouse.move(MIDDLE.x, MIDDLE.y);
   }
 
+  /** Opens the book on page 20 with the sidebar open and unpinned (no clicks yet). */
+  async function openWithOverlay(page: Page) {
+    await page.addInitScript(() =>
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: false }, version: 0 })),
+    );
+    await openBook(page);
+    await readerGoTo(page, { charOffset: 29959 });
+    await expect(pageCount(page)).toHaveText(`20/${TOTAL}`, { timeout: 15_000 });
+  }
+
+  test("pinning and unpinning with the mouse leaves no hold behind (one instant move away)", async ({ page }) => {
+    await openWithOverlay(page);
+    await pinButton(page).click();
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "true");
+    await pinButton(page).click();
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+    // One jump, no intermediate pointer events over the sidebar.
+    await page.mouse.move(MIDDLE.x, MIDDLE.y);
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+  });
+
+  test("pinning and unpinning with the keyboard leaves no hold behind", async ({ page }) => {
+    await openWithOverlay(page);
+    await page.mouse.move(MIDDLE.x, MIDDLE.y);
+    // Start on "Hide sidebar", then Tab past Search to Pin: keyboard focus, so :focus-visible.
+    await page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(pinButton(page)).toBeFocused();
+    expect(await pinButton(page).evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Enter");
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+    // Focus leaves the sidebar the way a jump moves it. (A click on the page or Escape would
+    // close the overlay sidebar, and its unmount releases the hold anyway, hiding the bug.)
+    await page.getByTestId("book-area").focus();
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+  });
+
   test("the bars hide 3 s after unpinning, leaving the chapter, the page count and the book area as they were", async ({ page }) => {
     await openUnpinned(page);
     const area = page.getByTestId("book-area");
@@ -625,8 +667,7 @@ test.describe("auto-hide", () => {
       await expectBars(page, 0);
       await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", `ui-08-hidden${suffix}.png`) });
       await page.mouse.move(TOP.x, TOP.y, { steps: 5 });
-      await expectBars(page, 1);
-      await page.waitForTimeout(300);
+      await expectBars(page, 1); // waits until the fade-in has finished (opacity exactly 1)
       await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", `ui-08-shown${suffix}.png`) });
     });
   }

@@ -235,11 +235,11 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await tabsSettled(page);
   await page.screenshot({ path: shot("8-after-reload") });
 
-  // 9. Unpin the sidebar: after 3 s the bars hide and only the chapter and page count stay.
+  // 9. Unpin the sidebar (the "Pin sidebar" toggle, pressed → not pressed): after 3 s the bars
+  // hide and only the chapter and page count stay.
   await sidebar(page).getByRole("button", { name: "Pin sidebar" }).click();
-  // Move across the sidebar and out in steps, as a hand would (one jump skips the pointer events).
-  await page.mouse.move(100, 400, { steps: 5 });
-  await page.mouse.move(900, 400, { steps: 5 });
+  await expect(sidebar(page).getByRole("button", { name: "Pin sidebar" })).toHaveAttribute("aria-pressed", "false");
+  await page.mouse.move(900, 400);
   const shown = (testId: string) =>
     page.getByTestId(testId).evaluate((el) => {
       let o = 1;

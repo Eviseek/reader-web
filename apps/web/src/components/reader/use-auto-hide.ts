@@ -69,7 +69,23 @@ export function useEngagement(onChange: (engaged: boolean) => void) {
     [],
   );
 
+  /**
+   * Re-reads the state from the DOM, for when the element may have changed without events
+   * (e.g. re-laid out under a still pointer, or focus moved by a re-render): pointer = `:hover`,
+   * focus = it holds the focused element and that is `:focus-visible`.
+   */
+  const resync = useCallback(
+    (el: Element | null) => {
+      const active = document.activeElement;
+      pointer.current = !!el?.matches(":hover");
+      focus.current = !!el && !!active && el.contains(active) && active.matches(":focus-visible");
+      update();
+    },
+    [update],
+  );
+
   return {
+    resync,
     onPointerEnter: useCallback(() => {
       pointer.current = true;
       update();
