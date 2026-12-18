@@ -44,6 +44,7 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
     - **Pin:**
       - **Pinned (default):** the sidebar sits beside the page, and the page area narrows to fit.
       - **Unpinned:** the sidebar slides over the page and closes itself after you jump somewhere. Re-open it with the toolbar ☰ button.
+      - **Unpinned, the bars auto-hide (#8):** the top and bottom bars hide 3 s after the pointer leaves their areas (or 3 s after unpinning). An open overlay sidebar and its backdrop fade out with them; the sidebar stays open in the settings, and the faded backdrop lets clicks through to the page. Their space stays reserved, so the book area doesn't resize. While hidden, only the chapter name (top, centred), the book, the page count `8/500` (lower right) and the bookmark marker show. Moving the pointer into the top or bottom bar area, tapping there, or Tab focus entering a bar brings everything back; moving over the page and page-turn keys don't. The bars stay while the pointer or keyboard focus is in a bar or the overlay sidebar, or a menu or dialog is open.
       - The pin state is remembered with the other reader settings.
     - **Search** (owner's reference screenshot):
       - Clicking the search icon shows a **search field** under the top row, with a magnifier, the query, a **clear (⊗)** button and a **chevron (⌄)** button.

@@ -1,11 +1,12 @@
 "use client";
 
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { Copy, Highlighter } from "lucide-react";
 import type { ReaderSettings } from "@reader/shared";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useReaderSettings } from "@/lib/settings";
+import { useChromeHold } from "./use-auto-hide";
 
 /**
  * Outline icon button in the top bar's icon group: plain icon, subtle rounded background on
@@ -26,8 +27,12 @@ export function SelectModeMenu() {
   const { selectMode, set } = useReaderSettings();
   const current = MODES.find((m) => m.id === selectMode) ?? MODES[1];
 
+  // Keep the bars up while the menu is open (#8).
+  const [open, setOpen] = useState(false);
+  useChromeHold("menu:select-mode", open);
+
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={setOpen}>
       <DropdownMenuTrigger
         render={
           <Button

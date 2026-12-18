@@ -20,6 +20,7 @@ import { GoBackPill } from "./GoBackPill";
 import { PageBookmarkMarker } from "./PageBookmarkMarker";
 import { ReaderContext, type ReaderContextValue } from "./reader-context";
 import { TopBar } from "./TopBar";
+import { useAutoHide } from "./use-auto-hide";
 
 /** Two pages only when the reading area is at least this wide (global constraints). */
 export const TWO_PAGE_MIN_WIDTH = 900;
@@ -334,6 +335,10 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     return () => window.removeEventListener("keydown", onKey);
   }, [next, prev]);
 
+  // #8: the bars (and an overlay sidebar) hide 3 s after the pointer leaves them, unless pinned.
+  // Only the bar zones poke it; page-turn keys and the pointer over the page don't.
+  const chrome = useAutoHide(!sidebarPinned);
+
   const value = useMemo<ReaderContextValue>(
     () => ({
       book,
@@ -345,8 +350,9 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       toggleBookmark,
       removeBookmark,
       sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar },
+      chrome,
     }),
-    [book, reader, relocate, highlights, bookmarks, jump, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar],
+    [book, reader, relocate, highlights, bookmarks, jump, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar, chrome],
   );
 
   return (

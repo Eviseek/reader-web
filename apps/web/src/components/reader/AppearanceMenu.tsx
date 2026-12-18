@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTheme } from "next-themes";
 import type { FontId, ReaderSettings } from "@reader/shared";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { FONT_STACKS } from "@/lib/reader/foliate/styles";
 import { useReaderSettings } from "@/lib/settings";
+import { useChromeHold } from "./use-auto-hide";
 
 const FONTS: { id: FontId; label: string }[] = [
   { id: "publisher", label: "Publisher default" },
@@ -35,8 +37,12 @@ export function AppearanceMenu() {
   const { font, theme, set } = useReaderSettings();
   const { setTheme } = useTheme();
 
+  // Keep the bars up while the menu is open (#8).
+  const [open, setOpen] = useState(false);
+  useChromeHold("menu:appearance", open);
+
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={setOpen}>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Appearance" className="font-serif text-sm" />}>
         Aa
       </DropdownMenuTrigger>
