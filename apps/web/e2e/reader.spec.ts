@@ -198,13 +198,19 @@ test("a narrow window always shows one page", async ({ page }) => {
   await expect.poll(() => columnCount(page)).toBe("1");
 });
 
-test("a text area under 900 px gets one page, and the book area fills <main>", async ({ page }) => {
-  await page.setViewportSize({ width: 880, height: 800 });
+test("a book area under 900 px gets one page even when the window is wider", async ({ page }) => {
+  // 1100 px window with the pinned sidebar open: the window is >= 900, the book area is not.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: true }, version: 0 })),
+  );
   await openBook(page);
   const widths = await page.evaluate(() => ({
+    window: window.innerWidth,
     main: document.querySelector("main")!.getBoundingClientRect().width,
     text: document.querySelector('[data-testid="book-area"]')!.getBoundingClientRect().width,
   }));
+  expect(widths.window).toBeGreaterThanOrEqual(900);
   expect(widths.text).toBe(widths.main); // no gutters for side arrows any more
   expect(widths.text).toBeLessThan(900);
   await expect.poll(() => columnCount(page)).toBe("1");
