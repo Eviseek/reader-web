@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { bottomBar, chapterLabel, pageCount } from "./footer";
+import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
@@ -252,4 +252,83 @@ test("screenshot: chapters in dark", async ({ page }) => {
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect(chapter(page, "Chapter I.")).toBeVisible();
   await page.screenshot({ path: shot("sidebar-chapters-dark.png") });
+});
+
+// "Go back" pill (#6). One page, so the footer follows the chapter we jump to.
+const pill = (page: Page) => page.getByTestId("go-back-pill");
+
+/** Reads a page >= 20 by jumping to chapter I first; returns the page shown once it settles. */
+async function readingAtPageAbove20(page: Page): Promise<number> {
+  await onePageLayout(page);
+  await openPride(page);
+  await chapter(page, "Chapter I.").click();
+  await expect(chapterLabel(page)).toContainText("Chapter I.", { timeout: 15_000 });
+  await page.keyboard.press("Space");
+  await expect.poll(() => currentPage(page)).toBeGreaterThan(20);
+  await settledFooter(page);
+  await pill(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(pill(page)).toBeHidden();
+  return currentPage(page);
+}
+
+test("go back returns to the reading place", async ({ page }) => {
+  const start = await readingAtPageAbove20(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(pill(page)).toBeVisible();
+  await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  await pill(page).getByRole("button", { name: "Go back" }).click();
+  await expect.poll(() => currentPage(page)).toBe(start);
+  await expect(pill(page)).toBeHidden();
+});
+
+test("two jumps go back to the first place", async ({ page }) => {
+  const start = await readingAtPageAbove20(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(pill(page)).toBeVisible();
+  await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  await chapter(page, "Chapter I.").click();
+  await expect(chapterLabel(page)).toContainText("Chapter I.", { timeout: 15_000 });
+  await pill(page).getByRole("button", { name: "Go back" }).click();
+  await expect.poll(() => currentPage(page)).toBe(start);
+  await expect(pill(page)).toBeHidden();
+});
+
+test("pill disappears after 5 s and on the dismiss button", async ({ page }) => {
+  await onePageLayout(page);
+  await openPride(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(pill(page)).toBeVisible();
+  await expect(pill(page)).toBeHidden({ timeout: 6500 });
+  await chapter(page, "Chapter I.").click();
+  await expect(pill(page)).toBeVisible();
+  await pill(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(pill(page)).toBeHidden();
+});
+
+test("Go back does not offer another Go back", async ({ page }) => {
+  await readingAtPageAbove20(page);
+  await chapter(page, "CHAPTER III").click();
+  await pill(page).getByRole("button", { name: "Go back" }).click();
+  await expect(pill(page)).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(pill(page)).toBeHidden();
+});
+
+test("Space after a sidebar jump turns the page", async ({ page }) => {
+  await onePageLayout(page);
+  await openPride(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  await settledFooter(page);
+  const before = await currentPage(page);
+  await page.keyboard.press("Space");
+  await expect.poll(() => currentPage(page)).toBeGreaterThanOrEqual(before + 1);
+});
+
+test("screenshot: go back pill", async ({ page }) => {
+  await onePageLayout(page);
+  await openPride(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(pill(page)).toBeVisible();
+  await page.screenshot({ path: shot("ui-07-go-back.png") });
 });
