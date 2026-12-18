@@ -11,3 +11,8 @@ export type ReturnPoint = { locator: Locator; charOffset: number };
 export function nextReturnPoint(existing: ReturnPoint | null, pillVisible: boolean, here: ReturnPoint | null): ReturnPoint | null {
   return existing && pillVisible ? existing : here;
 }
+
+/** Did a jump change the position? Unknown positions count as "no", so no pill is offered. */
+export function jumpMoved(before: { charOffset: number } | null, after: { charOffset: number } | null): boolean {
+  return !!before && !!after && before.charOffset !== after.charOffset;
+}

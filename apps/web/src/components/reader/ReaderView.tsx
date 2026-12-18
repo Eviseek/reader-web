@@ -14,7 +14,7 @@ import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@
 import { useLibraryStore } from "@/lib/store/store-context";
 import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
 import { Sidebar } from "@/components/sidebar/Sidebar";
-import { nextReturnPoint, type ReturnPoint } from "@/lib/reader/go-back";
+import { jumpMoved, nextReturnPoint, type ReturnPoint } from "@/lib/reader/go-back";
 import { BottomBar } from "./BottomBar";
 import { GoBackPill } from "./GoBackPill";
 import { PageBookmarkMarker } from "./PageBookmarkMarker";
@@ -307,7 +307,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       // goTo can resolve without moving (foliate drops it while locked). Count a jump only if the
       // position changed, judged by the relocate event, so a no-op shows no pill.
       const after = latest.current;
-      if (!before || !after || after.charOffset === before.charOffset) return;
+      if (!before || !after || !jumpMoved(before, after)) return;
       returnPoint.current = nextReturnPoint(returnPoint.current, pillVisible.current, before);
       pillVisible.current = true;
       setPillKey((k) => (k ?? 0) + 1);

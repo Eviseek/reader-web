@@ -298,10 +298,23 @@ test("pill disappears after 5 s and on the dismiss button", async ({ page }) => 
   await openPride(page);
   await chapter(page, "CHAPTER III").click();
   await expect(pill(page)).toBeVisible();
-  await expect(pill(page)).toBeHidden({ timeout: 6500 });
+  await page.waitForTimeout(3500);
+  await expect(pill(page)).toBeVisible(); // ~4 s in: a 1 s timer would already be gone
+  await expect(pill(page)).toBeHidden({ timeout: 2500 });
   await chapter(page, "Chapter I.").click();
   await expect(pill(page)).toBeVisible();
   await pill(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(pill(page)).toBeHidden();
+});
+
+test("a slider jump also offers Go back", async ({ page }) => {
+  const start = await readingAtPageAbove20(page);
+  const box = (await page.getByTestId("page-slider").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
+  await expect(pill(page)).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => currentPage(page)).toBeGreaterThan(start + 100);
+  await pill(page).getByRole("button", { name: "Go back" }).click();
+  await expect.poll(() => currentPage(page)).toBe(start);
   await expect(pill(page)).toBeHidden();
 });
 
