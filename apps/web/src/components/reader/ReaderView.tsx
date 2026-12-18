@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import type { Book, ReadingProgress } from "@reader/shared";
 import { createReader, type Appearance, type Reader, type RelocateEvent } from "@/lib/reader/reader";
+import { pageTurnFor } from "@/lib/reader/page-keys";
 import { importErrorMessage } from "@/lib/reader/import-messages";
 import { useBookmarks } from "@/lib/reader/use-bookmarks";
 import { useHighlights } from "@/lib/reader/use-highlights";
@@ -167,9 +167,6 @@ async function copySelection(text: string): Promise<void> {
   }
 }
 
-const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
-
 function ReaderScreen({ book, file, progress, store }: Loaded & { store: LibraryStore }) {
   const settingsReady = useSettingsHydrated();
   const { pages, textSize, font, selectMode, sidebarOpen, sidebarPinned, set: setSettings } = useReaderSettings();
@@ -189,7 +186,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   // "system" is resolved to light/dark by next-themes; undefined until it has read the page.
   const { resolvedTheme } = useTheme();
   const bookRef = useRef<HTMLDivElement>(null);
-  // The 900 px rule is about the text area itself, not counting the ‹ › gutters.
+  // The 900 px rule is about the book area itself.
   const areaWidth = useWidth(bookRef);
   const [reader, setReader] = useState<Reader | null>(null);
   const [relocate, setRelocate] = useState<RelocateEvent | null>(null);
@@ -280,11 +277,9 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Shift+arrows extend a text selection; leave them (and shortcuts) to the browser.
-      if (e.defaultPrevented || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
-      if (e.key === "ArrowRight" || e.key === "PageDown") next();
-      else if (e.key === "ArrowLeft" || e.key === "PageUp") prev();
-      else return;
+      const turn = pageTurnFor(e);
+      if (!turn) return;
+      (turn === "next" ? next : prev)();
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
@@ -313,9 +308,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
           <main className="relative min-h-0 flex-1">
-            <div ref={bookRef} data-testid="book-area" className="absolute inset-y-0 inset-x-12 sm:inset-x-14" />
-            <PageArrow side="left" onClick={prev} disabled={!reader} />
-            <PageArrow side="right" onClick={next} disabled={!reader} />
+            <div ref={bookRef} data-testid="book-area" className="absolute inset-0" />
             {!reader && !error && (
               <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
             )}
@@ -334,20 +327,5 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
         </div>
       </div>
     </ReaderContext.Provider>
-  );
-}
-
-function PageArrow({ side, onClick, disabled }: { side: "left" | "right"; onClick: () => void; disabled: boolean }) {
-  const Icon = side === "left" ? ChevronLeft : ChevronRight;
-  return (
-    <button
-      type="button"
-      aria-label={side === "left" ? "Previous page" : "Next page"}
-      onClick={onClick}
-      disabled={disabled}
-      className={`absolute inset-y-0 ${side === "left" ? "left-0" : "right-0"} flex w-12 items-center justify-center text-muted-foreground/60 outline-none transition-colors hover:text-foreground focus-visible:text-foreground disabled:opacity-0 sm:w-14`}
-    >
-      <Icon className="size-7" strokeWidth={1.5} />
-    </button>
   );
 }

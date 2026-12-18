@@ -49,10 +49,10 @@ const savedBookmarks = (page: Page) =>
       }),
   );
 
-// Both layouts: 1280 px is one page next to the sidebar (the reading area is under 900 px),
+// Both layouts: 1100 px is one page next to the sidebar (the reading area is under 900 px),
 // 1800 px gives two pages.
 for (const [layout, width] of [
-  ["1 page", 1280],
+  ["1 page", 1100],
   ["2 pages", 1800],
 ] as const) {
   test(`${layout}: a bookmark's entry jumps back to the bookmarked page, even right after page turns`, async ({ page }) => {
@@ -66,7 +66,9 @@ for (const [layout, width] of [
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(entries(page)).toHaveCount(1);
     await expect(entries(page).first()).toContainText(PAGE);
-    await expect(entries(page).first()).toContainText("Chapter I.");
+    // In two pages the footer follows the first visible char, which can be the title heading
+    // just before "Chapter I." (CLAUDE.md, Gotchas), so either label is right there.
+    await expect(entries(page).first()).toContainText(layout === "1 page" ? "Chapter I." : /Chapter I\.|PRIDE\. and PREJUDICE/);
     await expect(entries(page).first().locator("span.font-serif")).not.toBeEmpty();
 
     // Turn pages (crossing into the next section), then click the entry at once, without
@@ -79,7 +81,7 @@ for (const [layout, width] of [
 }
 
 for (const [layout, width] of [
-  ["1 page", 1280],
+  ["1 page", 1100],
   ["2 pages", 1800],
 ] as const) {
   // A page reached with the arrow keys can start a few chars off the one reached with goTo, so

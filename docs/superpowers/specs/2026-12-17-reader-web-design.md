@@ -33,7 +33,7 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
 - **Library:** a grid of books showing cover, title, author and reading progress (%). Open a book, delete a book. Adding the same file twice doesn't create a duplicate (identified by SHA-256 hash).
 - **Reader** (layout approved from mockups):
   - Paginated reading, never one long scroll.
-  - **← → arrows** on screen and on the keyboard (←/→, plus PageUp/PageDown).
+  - **Page keys:** →, ↓, PageDown and Space turn forward; ←, ↑ and PageUp turn back. No arrows beside the page (buttons come back in the bottom bar).
   - **1 page / 2 pages** toggle. Two pages only when the window is wide enough; narrow windows always show one page.
   - **Text size** control (A− / % / A+). "Zoom" means text size: the text reflows and the page count changes. Browser zoom still works on top.
   - **Sidebar, open by default, can be hidden.** Layout follows the owner's reference screenshot:
