@@ -1,6 +1,6 @@
 # Phase 1 spec checklist
 
-Spec: `docs/superpowers/specs/2026-12-17-reader-web-design.md` §3 and §3.1. Task N = PR #N (stacked PRs). "Verified" = an e2e or unit test covers it; the final walkthrough (`apps/web/e2e/walkthrough.spec.ts`, PR #13) re-checks the main path in one session.
+Spec: `docs/superpowers/specs/2026-12-17-reader-web-design.md` §3 and §3.1. Tasks 1-12 = PRs #1-#12 (stacked); Task 13 will be PR #13. A ticked box means the item is built and was checked, by an e2e or unit test or by hand while reviewing. It does not mean every item has its own test (see the gaps below). The final walkthrough (`apps/web/e2e/walkthrough.spec.ts`, #13) re-checks the main path in one session.
 
 ## §3 Phase 1
 - [x] Add books: file picker and drag and drop, stored in IndexedDB. Tasks 4, 5, 6 (#4, #5, #6)
@@ -39,7 +39,7 @@ Spec: `docs/superpowers/specs/2026-12-17-reader-web-design.md` §3 and §3.1. Ta
 
 ## Partly done or deferred (honest list)
 - **Page number after a jump in two-page mode:** the footer and "Current position" follow the first visible character, so right after a chapter jump they can show the previous chapter. Chosen on purpose (like Kindle), but it can surprise. (#9)
-- **Position can drift** by about two virtual pages when switching 1/2 pages or text size. Known paginator behavior. (#7, #10)
+- **Position can drift:** after a layout change (1/2 pages, text size) the position can land slightly earlier; the cause is not established. (#7, #10)
 - **Copy mode copies whitespace-collapsed text**, so line breaks and paragraph gaps are lost. (#10)
 - **Search on very common words** (for example "the", about 8,500 matches) renders every card at once and is slow. No virtualization. (#12)
 - **Settings are not synced between tabs**, and the theme is stored twice, so two open tabs can drift until a reload. (#8)
@@ -47,7 +47,14 @@ Spec: `docs/superpowers/specs/2026-12-17-reader-web-design.md` §3 and §3.1. Ta
 - **Escape closes dialogs only outside the book**, not when focus is inside the book iframe. (#9)
 - **Soft-deleted rows** and storage-blocked cases are handled, but some edge paths (multi-delete partial failure, concurrent open) are untested. (#6, #11)
 - **A new book section can flash white briefly** before the theme styles apply (foliate-level). (#8)
-- **Dev-only console noise in production:** React's inline timing script is blocked by the CSP. Harmless. (#7)
+- **Console noise in production** (React's inline timing script blocked by CSP). (#7)
+- **Bookmark "current page" is a 1,500-char window**, not the visible screen, so in 2-page mode a bookmarked spread can show an outline icon. (#11)
+- **Opening a book rewrites the progress `updatedAt`.** Must be fixed before Phase 2 sync. (#7)
+- **PageUp/PageDown has no test**; only the arrow keys are covered. (#7)
 - **No visual test for drag and drop** beyond the file picker path; a resize with highlights on screen is untested. (#6, #10)
+
+## Spec-wording deviations (by ruling)
+- Below 768 px the sidebar starts closed and its state is not persisted (spec: "open by default, state remembered"). (#9)
+- "Current position" in the chapter list auto-scrolls only when the chapter changes and the row is off-screen, not on every move. (#9)
 
 Not built on purpose (per the spec): drawing tool, a menu in the sidebar, a selection popover, notes on highlights, multiple highlight colors.
