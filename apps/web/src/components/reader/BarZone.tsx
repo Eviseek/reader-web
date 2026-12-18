@@ -1,9 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 import { useEngagement } from "./use-auto-hide";
 
 const FADE = "transition-opacity duration-200 motion-reduce:transition-none";
+/** How long after a revealing tap lifts its click may still arrive. */
+const TAP_CLICK_MS = 500;
 
 /**
  * The always-present strip a bar lives in (#8). It keeps its height when the bar is hidden, so
@@ -30,17 +32,22 @@ export function BarZone({
   children: ReactNode;
 }) {
   const engagement = useEngagement(onHold);
+  const swallowTapClick = useTapRevealGuard();
   return (
     <div
       data-testid={`bar-zone-${edge}`}
       className="relative z-35 h-12 shrink-0 bg-reading"
-      onPointerEnter={() => {
+      onPointerEnter={(e) => {
+        swallowTapClick(e, visible);
         engagement.onPointerEnter();
         onActivity();
       }}
       onPointerLeave={engagement.onPointerLeave}
       onPointerMove={onActivity}
-      onPointerDown={onActivity}
+      onPointerDown={(e) => {
+        swallowTapClick(e, visible);
+        onActivity();
+      }}
       onFocus={engagement.onFocus}
       onBlur={engagement.onBlur}
     >
@@ -51,4 +58,48 @@ export function BarZone({
       <div className={`absolute inset-0 ${FADE} ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}>{children}</div>
     </div>
   );
+}
+
+/**
+ * A tap on a hidden bar must only reveal it. Touch fires pointerenter and pointerdown at
+ * touchstart; they reveal the bars (and an overlay sidebar) at once, so by the time the finger
+ * lifts, the tap's click would land on whatever control is now under it: "Next page", the
+ * Library link, the sidebar's "Hide sidebar". So a touch or pen press that starts while the bar
+ * is hidden swallows its own click, wherever it lands (a window capture listener, because the
+ * sidebar isn't inside the zone). The mouse is left alone: it reveals the bars on pointerenter,
+ * long before any click.
+ *
+ * Returns the handler to call from pointerenter and pointerdown with the `visible` the zone was
+ * rendered with: the first of the two events comes before any reveal has re-rendered it.
+ */
+function useTapRevealGuard() {
+  const disarm = useRef<(() => void) | null>(null);
+  useEffect(() => () => disarm.current?.(), []);
+
+  return (e: PointerEvent, visible: boolean) => {
+    if (e.pointerType === "mouse" || visible || disarm.current) return;
+    const swallow = (click: MouseEvent) => {
+      click.preventDefault(); // also cancels a link's navigation
+      click.stopPropagation();
+      off();
+    };
+    // A click comes right after the finger lifts; if none does (the tap became a scroll or a
+    // long press with no click), stop waiting shortly after the lift.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lifted = () => {
+      clearTimeout(timer);
+      timer = setTimeout(off, TAP_CLICK_MS);
+    };
+    const off = () => {
+      clearTimeout(timer);
+      window.removeEventListener("click", swallow, true);
+      window.removeEventListener("pointerup", lifted, true);
+      window.removeEventListener("pointercancel", lifted, true);
+      disarm.current = null;
+    };
+    window.addEventListener("click", swallow, true);
+    window.addEventListener("pointerup", lifted, true);
+    window.addEventListener("pointercancel", lifted, true);
+    disarm.current = off;
+  };
 }
