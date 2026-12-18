@@ -31,6 +31,9 @@ class ReaderDb extends Dexie {
       bookmarks: "id, bookId",
       highlights: "id, bookId",
     });
+    // v2: fileHash is no longer unique, so a soft-deleted book (tombstone) can
+    // coexist with a re-added copy. Uniqueness among live books is enforced in putBook.
+    this.version(2).stores({ books: "id, fileHash" });
   }
 }
 
@@ -89,8 +92,11 @@ export function createLocalStore(dbName = "reader"): LibraryStore {
 
     findBookByHash: (hash) =>
       run(async (d) => {
-        const b = await d.books.where("fileHash").equals(hash).first();
-        return b && !b.deletedAt ? b : undefined;
+        return d.books
+          .where("fileHash")
+          .equals(hash)
+          .filter((b) => !b.deletedAt)
+          .first();
       }),
 
     putBook: (book, file, cover) =>
@@ -98,16 +104,14 @@ export function createLocalStore(dbName = "reader"): LibraryStore {
         const storedFile = await toStored(book.id, file);
         const storedCover = cover ? await toStored(book.id, cover) : undefined;
         await d.transaction("rw", [d.books, d.files, d.covers], async () => {
-          // &fileHash is unique: purge a soft-deleted row holding this hash.
-          const clash = await d.books.where("fileHash").equals(book.fileHash).first();
-          if (clash && clash.id !== book.id && !clash.deletedAt) {
-            throw new DuplicateBookError();
-          }
-          if (clash && clash.id !== book.id) {
-            await d.books.delete(clash.id);
-            await d.files.delete(clash.id);
-            await d.covers.delete(clash.id);
-          }
+          // Only a LIVE book with this hash is a duplicate. Tombstones are kept
+          // (sync must learn about the delete); the new book has its own id.
+          const clash = await d.books
+            .where("fileHash")
+            .equals(book.fileHash)
+            .filter((b) => !b.deletedAt && b.id !== book.id)
+            .first();
+          if (clash) throw new DuplicateBookError();
           await d.books.put(book);
           await d.files.put(storedFile);
           if (storedCover) await d.covers.put(storedCover);
