@@ -22,6 +22,11 @@ export type ReaderContextValue = {
    * focus where it is (slider keyboard steps). Rejects if the jump fails.
    */
   jump(target: Locator | { charOffset: number } | { cfi: string }, options?: { focusBook?: boolean }): Promise<void>;
+  /** Turns one screen page. Errors are logged. */
+  next(): void;
+  prev(): void;
+  /** Moves keyboard focus to the book area, so the page keys (Space included) turn pages. */
+  focusBook(): void;
   /** Adds or removes the bookmark on the page `relocate` describes. Errors show as a toast. */
   toggleBookmark(): Promise<void>;
   /** Removes one bookmark by id. Errors show as a toast. */
@@ -30,7 +35,7 @@ export type ReaderContextValue = {
    * Whether the sidebar is shown right now. Below 768 px it starts closed on every load and
    * its state is not saved; on wider screens it follows the saved `sidebarOpen` setting.
    */
-  sidebar: { open: boolean; toggle(): void; close(): void };
+  sidebar: { open: boolean; toggle(): void; close(): void; /** Laid over the page with a backdrop. */ overlay: boolean };
   /**
    * Auto-hide of the bars and the overlay sidebar (#8), on while the sidebar is unpinned.
    * `poke` is for the bar zones only (pointer activity there); `hold` keeps everything shown

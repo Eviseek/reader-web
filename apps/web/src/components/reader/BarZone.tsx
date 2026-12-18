@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
+import { BACKDROP_TINT, FADE } from "./chrome-styles";
 import { useEngagement } from "./use-auto-hide";
 
-const FADE = "transition-opacity duration-200 motion-reduce:transition-none";
 /** How long after a revealing tap lifts its click may still arrive. */
 const TAP_CLICK_MS = 500;
 
@@ -14,11 +14,16 @@ const TAP_CLICK_MS = 500;
  * (the chapter, or the page count) in place of the bar.
  *
  * z-35 lifts it above the overlay sidebar's backdrop (z-30, below the sidebar's z-40): otherwise
- * the backdrop would take the pointer over a visible bar, and the bars would hide under it.
+ * the backdrop would take the pointer over a visible bar, and the bars would hide under it. While
+ * that backdrop is up (`dimmed`), the zone draws the same tint over itself, so the whole view dims
+ * evenly; the tint takes no pointer events.
+ *
+ * `data-autohide` marks it for ReaderView, which moves stray mouse focus out when the bars hide.
  */
 export function BarZone({
   edge,
   visible,
+  dimmed,
   onActivity,
   onHold,
   ambient,
@@ -26,6 +31,8 @@ export function BarZone({
 }: {
   edge: "top" | "bottom";
   visible: boolean;
+  /** The overlay sidebar's backdrop is up: tint the zone like the page under the backdrop. */
+  dimmed: boolean;
   onActivity(): void;
   onHold(on: boolean): void;
   ambient: ReactNode;
@@ -36,6 +43,7 @@ export function BarZone({
   return (
     <div
       data-testid={`bar-zone-${edge}`}
+      data-autohide=""
       className="relative z-35 h-12 shrink-0 bg-reading"
       onPointerEnter={(e) => {
         swallowTapClick(e, visible);
@@ -56,6 +64,14 @@ export function BarZone({
         {ambient}
       </div>
       <div className={`absolute inset-0 ${FADE} ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}>{children}</div>
+      {/* Mounted with the backdrop and faded with it, so the two always match. */}
+      {dimmed && (
+        <div
+          aria-hidden
+          data-testid="bar-zone-tint"
+          className={`pointer-events-none absolute inset-0 ${BACKDROP_TINT} ${FADE} ${visible ? "opacity-100" : "opacity-0"}`}
+        />
+      )}
     </div>
   );
 }

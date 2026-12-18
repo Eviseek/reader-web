@@ -23,7 +23,7 @@ const first = (v: number | readonly number[]): number => (typeof v === "number" 
  * snap back, and → on the slider could land on the same spread again and never get past it.
  */
 export function BottomBar() {
-  const { book, reader, relocate, jump, chrome } = useReaderContext();
+  const { book, reader, relocate, jump, next, prev, focusBook, sidebar, chrome } = useReaderContext();
   const map = book.pageMap;
   const total = totalPages(map);
   // The page being previewed while dragging; null when not scrubbing.
@@ -74,10 +74,18 @@ export function BottomBar() {
       .finally(() => setScrub(null));
   };
 
+  // As with the slider: a pointer click hands focus to the book, so Space then turns forward
+  // instead of pressing ‹ again; a keyboard press (Enter/Space, `detail` 0) keeps focus here.
+  const turn = (go: () => void, clicks: number) => {
+    go();
+    if (clicks > 0) focusBook();
+  };
+
   return (
     <BarZone
       edge="bottom"
       visible={chrome.visible}
+      dimmed={sidebar.open && sidebar.overlay}
       onActivity={chrome.poke}
       onHold={(on) => chrome.hold("zone-bottom", on)}
       ambient={
@@ -92,7 +100,7 @@ export function BottomBar() {
       }
     >
       <footer data-testid="bottom-bar" className="flex h-12 items-center gap-2 bg-reading px-2 sm:px-3">
-        <Button variant="ghost" size="icon" aria-label="Previous page" disabled={!reader} onClick={() => reader?.prev().catch(console.error)}>
+        <Button variant="ghost" size="icon" aria-label="Previous page" disabled={!reader} onClick={(e) => turn(prev, e.detail)}>
           <ChevronLeft />
         </Button>
         <p className="flex w-40 shrink-0 items-baseline gap-1.5 text-xs text-muted-foreground sm:w-60">
@@ -124,7 +132,7 @@ export function BottomBar() {
           onValueCommitted={(v, details) => commit(first(v), details.reason !== "keyboard")}
           thumbProps={{ "aria-label": "Page", "aria-valuetext": `Page ${shown} of ${total}` }}
         />
-        <Button variant="ghost" size="icon" aria-label="Next page" disabled={!reader} onClick={() => reader?.next().catch(console.error)}>
+        <Button variant="ghost" size="icon" aria-label="Next page" disabled={!reader} onClick={(e) => turn(next, e.detail)}>
           <ChevronRight />
         </Button>
       </footer>

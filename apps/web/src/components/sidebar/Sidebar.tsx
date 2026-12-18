@@ -5,6 +5,7 @@ import { PanelLeftClose, Pin, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useReaderSettings } from "@/lib/settings";
 import { useReaderContext } from "../reader/reader-context";
+import { BACKDROP_TINT, FADE } from "../reader/chrome-styles";
 import { useEngagement } from "../reader/use-auto-hide";
 import { BookHeader } from "./BookHeader";
 import { BookmarkList } from "./BookmarkList";
@@ -14,8 +15,6 @@ import { SearchPanel } from "./SearchPanel";
 import { SidebarTabs, type SidebarTab } from "./SidebarTabs";
 
 export const SIDEBAR_WIDTH = 280;
-
-const FADE = "transition-opacity duration-200 motion-reduce:transition-none";
 
 const iconButton =
   "flex size-8 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted aria-pressed:text-foreground dark:aria-pressed:bg-white/10";
@@ -68,6 +67,7 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
     <aside
       ref={panelRef}
       data-testid="sidebar"
+      data-autohide={overlay ? "" : undefined}
       aria-label="Book sidebar"
       style={{ width: SIDEBAR_WIDTH }}
       {...engagement}
@@ -139,7 +139,7 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
           aria-label="Close sidebar"
           tabIndex={-1}
           onClick={sidebar.close}
-          className={`fixed inset-0 z-30 cursor-default bg-black/30 ${fade}`}
+          className={`fixed inset-0 z-30 cursor-default ${BACKDROP_TINT} ${fade}`}
         />
       )}
       {panel}
