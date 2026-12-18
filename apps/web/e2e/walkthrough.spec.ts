@@ -83,6 +83,13 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
 
   // 2. Two pages side by side, and arrow keys turn pages.
   await expect(page.getByRole("button", { name: "2 pages" })).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (document.querySelector("foliate-view") as (Element & { renderer?: Element }) | null)?.renderer?.getAttribute("max-column-count") ?? null,
+      ),
+    )
+    .toBe("2");
   await goToChapterI(page);
   await turnPage(page);
   await turnPage(page);

@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { Book, Bookmark, Highlight } from "@reader/shared";
-import type { BookInfo, Reader, RelocateEvent } from "@/lib/reader/reader";
+import type { Reader, RelocateEvent } from "@/lib/reader/reader";
 
 export type ReaderContextValue = {
   /** The book record from the library store (page map, metadata). */
@@ -10,7 +10,6 @@ export type ReaderContextValue = {
   /** The open reader; null until the book has been parsed and attached. */
   reader: Reader | null;
   /** What foliate parsed from the file (TOC, section hrefs); null until open. */
-  info: BookInfo | null;
   /** The latest position; null until the first page is shown. */
   relocate: RelocateEvent | null;
   /** The book's live highlights, sorted by position. */

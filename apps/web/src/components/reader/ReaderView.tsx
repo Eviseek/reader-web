@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import type { Book, ReadingProgress } from "@reader/shared";
-import { createReader, type Appearance, type BookInfo, type Reader, type RelocateEvent } from "@/lib/reader/reader";
+import { createReader, type Appearance, type Reader, type RelocateEvent } from "@/lib/reader/reader";
 import { importErrorMessage } from "@/lib/reader/import-messages";
 import { useBookmarks } from "@/lib/reader/use-bookmarks";
 import { useHighlights } from "@/lib/reader/use-highlights";
@@ -115,13 +115,23 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
 /** Saves the position 500 ms after the last relocate, and at once when leaving the page. */
 function useProgressSaver(store: LibraryStore, bookId: string) {
   const pending = useRef<ReadingProgress | null>(null);
+  const warned = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);
     const p = pending.current;
     pending.current = null;
-    if (p) store.putProgress(p).catch((e: unknown) => console.error("Failed to save reading position", e));
+    if (p) {
+      store.putProgress(p).catch((e: unknown) => {
+        console.error("Failed to save reading position", e);
+        // Once per session: a failing store would otherwise toast on every page turn.
+        if (!warned.current) {
+          warned.current = true;
+          toast.error("Couldn't save your place.");
+        }
+      });
+    }
   }, [store]);
 
   const schedule = useCallback(
@@ -182,7 +192,6 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   // The 900 px rule is about the text area itself, not counting the ‹ › gutters.
   const areaWidth = useWidth(bookRef);
   const [reader, setReader] = useState<Reader | null>(null);
-  const [info, setInfo] = useState<BookInfo | null>(null);
   const [relocate, setRelocate] = useState<RelocateEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saveProgress = useProgressSaver(store, book.id);
@@ -242,13 +251,12 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       r.setLayout(layoutRef.current);
       if (appearanceRef.current) r.setAppearance(appearanceRef.current);
       appliedLayout.current = layoutRef.current;
-      const opened = await r.open(file, book.pageMap);
+      await r.open(file, book.pageMap);
       if (cancelled) return;
       unsubscribe = r.on("relocate", (e) => {
         setRelocate(e);
         saveProgress(e);
       });
-      setInfo(opened);
       setReader(r);
       // open() doesn't show a page: go to the saved position, or the start.
       await r.goTo(progress?.locator ?? { charOffset: 0 });
@@ -267,8 +275,8 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canOpen, book.id]);
 
-  const next = useCallback(() => void reader?.next(), [reader]);
-  const prev = useCallback(() => void reader?.prev(), [reader]);
+  const next = useCallback(() => reader?.next().catch(console.error), [reader]);
+  const prev = useCallback(() => reader?.prev().catch(console.error), [reader]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -287,7 +295,6 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     () => ({
       book,
       reader,
-      info,
       relocate,
       highlights,
       bookmarks,
@@ -295,7 +302,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       removeBookmark,
       sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar },
     }),
-    [book, reader, info, relocate, highlights, bookmarks, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar],
+    [book, reader, relocate, highlights, bookmarks, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar],
   );
 
   return (

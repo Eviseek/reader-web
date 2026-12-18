@@ -19,7 +19,7 @@ import type { DrawAnnotationDetail, DrawFn, FoliateBook, FoliateView, RelocateDe
 import { installTestHook } from "./install-test-hook";
 import { openEpub } from "./load-book";
 import { bookMetadata } from "./metadata";
-import { flattenToc, sectionDocument } from "./page-map";
+import { sectionDocument } from "./page-map";
 import { HIGHLIGHT, SEARCH_COLOR, bookCss } from "./styles";
 
 const Overlayer = OverlayerJs as unknown as { highlight: DrawFn; outline: DrawFn };
@@ -123,8 +123,6 @@ export class FoliateReader implements Reader {
       title,
       author,
       meta,
-      toc: flattenToc(book.toc),
-      sectionHrefs: book.sections.map((s) => s.id),
     };
   }
 
@@ -157,7 +155,13 @@ export class FoliateReader implements Reader {
     if ("charOffset" in target) return this.goToOffset(target.charOffset);
     if ("href" in target) {
       const loc = target as Locator;
-      if (loc.cfi && (await view.goTo(loc.cfi))) return;
+      if (loc.cfi) {
+        try {
+          if (await view.goTo(loc.cfi)) return;
+        } catch {
+          // Unresolvable CFI: fall back to progression / href below.
+        }
+      }
       const map = this.pageMap;
       const i = map ? sectionIndexOf(map, loc.href) : -1;
       if (map && i >= 0 && typeof loc.progression === "number") {
@@ -430,7 +434,7 @@ export class FoliateReader implements Reader {
       cfi,
       text: { after: normalizedText(doc).slice(local, local + 120) },
     };
-    const event: RelocateEvent = { locator, charOffset, tocHref: detail.tocItem?.href ?? undefined };
+    const event: RelocateEvent = { locator, charOffset };
     for (const h of this.handlers.relocate) h(event);
   }
 
