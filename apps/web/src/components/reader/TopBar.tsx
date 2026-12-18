@@ -14,7 +14,7 @@ export function TopBar() {
   const { book, sidebar } = useReaderContext();
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-2 sm:px-3">
+    <header className="flex h-12 shrink-0 items-center gap-2 bg-reading px-2 sm:px-3">
       <Button
         variant="ghost"
         size="icon"

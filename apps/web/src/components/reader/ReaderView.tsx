@@ -302,7 +302,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
 
   return (
     <ReaderContext.Provider value={value}>
-      <div className="flex h-dvh bg-background">
+      <div className="flex h-dvh bg-reading">
         {/* Not before the saved settings are read, or a hidden sidebar would flash open. */}
         {settingsReady && sidebarShown && <Sidebar overlay={sidebarOverlay} />}
         <div className="flex min-w-0 flex-1 flex-col">
@@ -313,7 +313,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
               <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
             )}
             {error && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-reading">
                 <p role="alert" className="font-serif text-xl text-destructive">
                   {error}
                 </p>

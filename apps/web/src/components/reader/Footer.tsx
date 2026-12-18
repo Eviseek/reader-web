@@ -14,7 +14,7 @@ export function Footer() {
   return (
     <footer
       data-testid="reader-footer"
-      className="flex h-9 shrink-0 items-center justify-center px-4 text-xs tabular-nums text-muted-foreground"
+      className="flex h-9 shrink-0 items-center justify-center bg-reading px-4 text-xs tabular-nums text-muted-foreground"
     >
       {relocate && (
         <p className="truncate">
