@@ -1,14 +1,15 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { currentPage, pageCount } from "./footer";
 import { readerGoTo } from "./reader-hook";
 
 // Offset 29959 is virtual page 20 ("Chapter I." page; fixture facts). It is only 41 chars before
 // page 21, which makes it a good page for checking that a jump lands on the bookmarked page.
 const OFFSET = 29959;
 const PAGE = "p. 20";
+const COUNT = "20/489";
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
-const footer = (page: Page) => page.getByTestId("reader-footer");
 const sidebar = (page: Page) => page.getByTestId("sidebar");
 const entries = (page: Page) => page.getByTestId("bookmark-entry");
 const toggle = (page: Page) => page.getByTestId("bookmark-toggle");
@@ -19,9 +20,9 @@ async function openBook(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
   await readerGoTo(page, { charOffset: OFFSET });
-  await expect(footer(page)).toContainText(`${PAGE} of 489`, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(COUNT, { timeout: 15_000 });
 }
 
 const openTab = (page: Page) => sidebar(page).getByRole("tab", { name: "Bookmarks" }).click();
@@ -75,7 +76,7 @@ for (const [layout, width] of [
     // waiting for the page-turn animation: the jump must not be lost.
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
     await entries(page).first().getByRole("button").first().click();
-    await expect(footer(page)).toContainText(`${PAGE} of 489`);
+    await expect(pageCount(page)).toHaveText(COUNT);
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   });
 }
@@ -91,26 +92,25 @@ for (const [layout, width] of [
     await page.setViewportSize({ width, height: 720 });
     await openBook(page);
     await readerGoTo(page, { charOffset: 25000 });
-    await expect(footer(page)).toContainText(/p\. (1[0-9]) of 489/, { timeout: 15_000 });
+    await expect(pageCount(page)).toHaveText(/^(1[0-9])\/489$/, { timeout: 15_000 });
     await page.waitForTimeout(700);
-    const pageNo = async () => Number(/p\. (\d+) of/.exec((await footer(page).textContent()) ?? "")?.[1] ?? 0);
-    for (let i = 0; i < 20 && (await pageNo()) < 20; i++) {
+        for (let i = 0; i < 20 && (await currentPage(page)) < 20; i++) {
       await page.keyboard.press("ArrowRight");
       await page.waitForTimeout(700); // let the page turn finish, so the footer is settled
     }
-    expect(await pageNo()).toBeGreaterThanOrEqual(20);
-    const landed = (await footer(page).textContent())!.match(/p\. \d+ of 489/)![0];
-    test.info().annotations.push({ type: "arrow-reached page", description: landed });
+    const landed = await currentPage(page);
+    expect(landed).toBeGreaterThanOrEqual(20);
+    test.info().annotations.push({ type: "arrow-reached page", description: `${landed}/489` });
 
     await openTab(page);
     await toggle(page).click();
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(entries(page)).toHaveCount(1);
-    await expect(entries(page).first()).toContainText(landed.replace(" of 489", ""));
+    await expect(entries(page).first()).toContainText(`p. ${landed}`);
 
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
     await entries(page).first().getByRole("button").first().click();
-    await expect(footer(page)).toContainText(landed);
+    await expect(pageCount(page)).toHaveText(`${landed}/489`);
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   });
 }
@@ -123,7 +123,7 @@ test("a bookmark survives a reload, and x removes it", async ({ page }) => {
 
   await page.waitForTimeout(800); // the position is saved 500 ms after the last page turn
   await page.reload();
-  await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
   await openTab(page);
   await expect(entries(page)).toHaveCount(1);
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");

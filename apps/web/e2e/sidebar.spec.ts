@@ -1,21 +1,21 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { bottomBar, chapterLabel, pageCount } from "./footer";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
-const footer = (page: Page) => page.getByTestId("reader-footer");
 const sidebar = (page: Page) => page.getByTestId("sidebar");
 
 /** Imports a fixture into an empty library and opens it. */
-async function openFixture(page: Page, name: string, footerText: string) {
+async function openFixture(page: Page, name: string, count: RegExp) {
   await page.goto("/");
   await expect(page.getByText("Your library is empty.")).toBeVisible();
   await page.getByTestId("file-input").setInputFiles(fixture(name));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(footer(page)).toContainText(footerText, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(count, { timeout: 15_000 });
 }
-const openPride = (page: Page) => openFixture(page, "pride-and-prejudice.epub", "of 489");
+const openPride = (page: Page) => openFixture(page, "pride-and-prejudice.epub", /^\d+\/489$/);
 
 /** foliate's paginator attribute: how many columns (pages) the book is laid out in. */
 const columnCount = (page: Page) =>
@@ -23,13 +23,13 @@ const columnCount = (page: Page) =>
     () => (document.querySelector("foliate-view") as (Element & { renderer?: Element }) | null)?.renderer?.getAttribute("max-column-count") ?? null,
   );
 
-/** The footer text once it has stopped changing. */
+/** The bottom bar text once it has stopped changing. */
 async function settledFooter(page: Page): Promise<string> {
   let settled = "";
   await expect(async () => {
-    const a = await footer(page).textContent();
+    const a = await bottomBar(page).textContent();
     await page.waitForTimeout(300);
-    const b = await footer(page).textContent();
+    const b = await bottomBar(page).textContent();
     expect(b).toBe(a);
     settled = b ?? "";
   }).toPass({ timeout: 10_000 });
@@ -82,7 +82,7 @@ test("the chapter list shows pages and a Current position row that follows jumps
   await expect(page.getByTestId("current-position")).toBeVisible();
 
   await chapter(page, "CHAPTER III").click();
-  await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
   // "Current position" sits right after the chapter we are in.
   const rows = page.getByTestId("chapter-list").locator("li");
   const entryIndex = await rows.evaluateAll((els) =>
@@ -122,7 +122,7 @@ test("turning a page within a chapter doesn't pull the list back to the current 
   await onePageLayout(page);
   await openPride(page);
   await chapter(page, "CHAPTER III").click();
-  await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
   // Scroll the list to the bottom, so the Current position row (near the top) is out of view.
   const panel = sidebar(page).getByRole("tabpanel");
   await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -134,9 +134,9 @@ test("turning a page within a chapter doesn't pull the list back to the current 
   // Turn pages until the page number changes (one screen can be less than a virtual page).
   await expect(async () => {
     await page.keyboard.press("ArrowRight");
-    expect(await footer(page).textContent()).not.toBe(before);
+    expect(await bottomBar(page).textContent()).not.toBe(before);
   }).toPass({ intervals: [300], timeout: 15_000 });
-  await expect(footer(page)).toContainText("CHAPTER III"); // same chapter
+  await expect(chapterLabel(page)).toContainText("CHAPTER III"); // same chapter
   // Give an (unwanted) scroll a chance to happen, then check nothing moved.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   expect(await listScroll(page)).toBe(scrolled);
@@ -144,16 +144,18 @@ test("turning a page within a chapter doesn't pull the list back to the current 
 });
 
 test("when the chapter changes and its row is out of view, the list scrolls it into view", async ({ page }) => {
+  // One page: in two, the spread after the jump can start in chapter III (see onePageLayout).
+  await onePageLayout(page);
   await openPride(page);
   await chapter(page, "CHAPTER IV.").click();
-  await expect(footer(page)).toContainText("CHAPTER IV.", { timeout: 15_000 });
+  await expect(chapterLabel(page)).toContainText("CHAPTER IV.", { timeout: 15_000 });
   const panel = sidebar(page).getByRole("tabpanel");
   await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
   await expect.poll(() => rowInView(page)).toBe(false);
   // Go back into chapter III: the current TOC index changes.
   await expect(async () => {
     await page.keyboard.press("ArrowLeft");
-    await expect(footer(page)).toContainText("CHAPTER III", { timeout: 500 });
+    await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 500 });
   }).toPass({ intervals: [300], timeout: 15_000 });
   await expect.poll(() => rowInView(page)).toBe(true);
 });
@@ -177,7 +179,7 @@ test("unpinned, the sidebar overlays the page and closes after a jump", async ({
   await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
   await chapter(page, "CHAPTER III").click();
   await expect(sidebar(page)).toBeHidden();
-  await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
   // ☰ brings it back.
   await page.getByRole("button", { name: "Toggle sidebar" }).click();
   await expect(sidebar(page)).toBeVisible();
@@ -188,7 +190,7 @@ test("hiding the sidebar is remembered after a reload", async ({ page }) => {
   await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
   await expect(sidebar(page)).toBeHidden();
   await page.reload();
-  await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
   await expect(sidebar(page)).toBeHidden();
 });
 
@@ -238,7 +240,7 @@ test("the Highlights and Bookmarks tabs show quiet placeholders", async ({ page 
 });
 
 test("a book without metadata falls back to Opening / Section 2", async ({ page }) => {
-  await openFixture(page, "no-meta.epub", "p. 1");
+  await openFixture(page, "no-meta.epub", /^1\/\d+$/);
   const entries = page.getByTestId("toc-entry");
   await expect(entries).toHaveText([/Opening/, /Section 2/]);
   await expect(sidebar(page)).toContainText("Unknown author");

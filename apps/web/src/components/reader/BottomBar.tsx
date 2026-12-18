@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { pageOf, pageStartOffset, totalPages } from "@reader/shared";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { tocEntryAt } from "@/lib/reader/toc";
+import { useReaderContext } from "./reader-context";
+
+const first = (v: number | readonly number[]): number => (typeof v === "number" ? v : v[0]);
+
+/**
+ * ‹ | 8/500 · Chapter I. | page slider | › (owner decision 3). Pages are virtual, so they never
+ * change with the layout. While the slider is dragged, the count and chapter preview the page
+ * under the thumb; releasing it (or a keyboard step) jumps to that page's first char.
+ *
+ * After a slider jump the screen can start a page or two before the target (the count normally
+ * follows the first visible char, and a two-page spread holds ~3 virtual pages). The count and
+ * slider then keep showing the target page until the reader moves. Otherwise the thumb would
+ * snap back, and → on the slider could land on the same spread again and never get past it.
+ */
+export function BottomBar() {
+  const { book, reader, relocate, jump } = useReaderContext();
+  const map = book.pageMap;
+  const total = totalPages(map);
+  // The page being previewed while dragging; null when not scrubbing.
+  const [scrub, setScrub] = useState<number | null>(null);
+  // The last slider target and the position it landed on; it applies while that position is shown.
+  const [held, setHeld] = useState<{ page: number; offset: number } | null>(null);
+  // The latest position, read right after a jump resolves (before React has re-rendered).
+  const landed = useRef<number | null>(null);
+  useEffect(() => {
+    if (!reader) return;
+    return reader.on("relocate", (e) => {
+      landed.current = e.charOffset;
+    });
+  }, [reader]);
+
+  const offset = relocate?.charOffset ?? 0;
+  const heldPage = held && relocate && held.offset === offset ? held.page : null;
+  const shown = scrub ?? heldPage ?? pageOf(map, offset);
+  const entry = tocEntryAt(map, scrub === null && heldPage === null ? offset : pageStartOffset(map, shown));
+
+  const commit = (page: number) => {
+    jump({ charOffset: pageStartOffset(map, page) })
+      .then(() => {
+        if (landed.current !== null) setHeld({ page, offset: landed.current });
+      })
+      .catch((e: unknown) => console.error("Slider jump failed", e))
+      // Keep previewing the target until the jump has landed, so the count doesn't flick back.
+      .finally(() => setScrub(null));
+  };
+
+  return (
+    <footer data-testid="bottom-bar" className="flex h-12 shrink-0 items-center gap-2 bg-reading px-2 sm:px-3">
+      <Button variant="ghost" size="icon" aria-label="Previous page" disabled={!reader} onClick={() => reader?.prev().catch(console.error)}>
+        <ChevronLeft />
+      </Button>
+      <p className="flex w-40 shrink-0 items-baseline gap-1.5 text-xs text-muted-foreground sm:w-60">
+        {relocate && (
+          <>
+            <span data-testid="page-count" className="shrink-0 tabular-nums text-foreground">
+              {shown}/{total}
+            </span>
+            {entry && (
+              <>
+                <span aria-hidden>·</span>
+                <span data-testid="chapter-label" className="min-w-0 truncate">
+                  {entry.label}
+                </span>
+              </>
+            )}
+          </>
+        )}
+      </p>
+      <Slider
+        data-testid="page-slider"
+        className="min-w-0 flex-1"
+        min={1}
+        max={total}
+        step={1}
+        value={shown}
+        disabled={!relocate}
+        onValueChange={(v) => setScrub(first(v))}
+        onValueCommitted={(v) => commit(first(v))}
+        thumbProps={{ "aria-label": "Page", "aria-valuetext": `Page ${shown} of ${total}` }}
+      />
+      <Button variant="ghost" size="icon" aria-label="Next page" disabled={!reader} onClick={() => reader?.next().catch(console.error)}>
+        <ChevronRight />
+      </Button>
+    </footer>
+  );
+}

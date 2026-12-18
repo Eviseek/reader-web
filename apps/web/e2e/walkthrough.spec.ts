@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { select } from "./book-select";
+import { bottomBar, pageCount } from "./footer";
 
 // One browser context, one story: the whole of Phase 1, as a user would use it. It uses only the
 // UI (no window.__readerTest), so it also runs against `next build && next start` (E2E_PROD=1).
@@ -10,7 +11,6 @@ const MERGED = "truth universally acknowledged, that a single";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", `walkthrough-${name}.png`);
-const footer = (page: Page) => page.getByTestId("reader-footer");
 const sidebar = (page: Page) => page.getByTestId("sidebar");
 const tab = (page: Page, name: string) => sidebar(page).getByRole("tab", { name });
 
@@ -54,15 +54,15 @@ async function setSelectMode(page: Page, mode: "Instant Copy" | "Instant Highlig
 async function goToChapterI(page: Page) {
   await tab(page, "Chapters").click();
   await sidebar(page).getByTestId("toc-entry").filter({ hasText: /^\s*Chapter I\./ }).first().click();
-  await expect(footer(page)).toContainText("p. 20 of 489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText("20/489", { timeout: 15_000 });
 }
 
 /** ArrowRight until the footer changes: foliate drops a key press while a page turn is still in flight. */
 async function turnPage(page: Page) {
-  const before = await footer(page).innerText();
+  const before = (await bottomBar(page).textContent()) ?? "";
   await expect(async () => {
     await page.keyboard.press("ArrowRight");
-    await expect(footer(page)).not.toHaveText(before, { timeout: 1_500 });
+    await expect(bottomBar(page)).not.toHaveText(before, { timeout: 1_500 });
   }).toPass({ timeout: 15_000 });
 }
 
@@ -79,7 +79,7 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await page.screenshot({ path: shot("1-library") });
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
 
   // 2. Two pages side by side, and arrow keys turn pages.
   await expect(page.getByRole("button", { name: "2 pages" })).toHaveAttribute("aria-pressed", "true");
@@ -138,18 +138,18 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   // The first match is in Chapter I, on the page we are already on; take a later one.
   const card = page.getByTestId("search-card").nth(8);
   await expect(card).toBeVisible({ timeout: 15_000 });
-  const beforeJump = await footer(page).innerText();
+  const beforeJump = (await bottomBar(page).textContent()) ?? "";
   await card.click();
-  await expect(footer(page)).not.toHaveText(beforeJump);
+  await expect(bottomBar(page)).not.toHaveText(beforeJump);
   await expect(card).toHaveAttribute("data-selected", "true");
   await page.screenshot({ path: shot("7-search-jump") });
 
   // 8. Wait until the position is saved, then reload and check that everything persisted.
-  const where = await footer(page).innerText();
+  const where = (await bottomBar(page).textContent()) ?? "";
   await expect.poll(async () => (await rows<{ charOffset: number }>(page, "progress"))[0]?.charOffset ?? 0).toBeGreaterThan(30_000);
   const savedOffset = (await rows<{ charOffset: number }>(page, "progress"))[0].charOffset;
   await page.reload();
-  await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
 
   // Settings: theme, font, select mode (also what is in localStorage).
   await expect(page.locator("html")).toHaveClass(/dark/);
@@ -159,7 +159,7 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await expect(page.getByRole("menuitem", { name: "Instant Copy" })).toHaveAttribute("data-active", "true");
   await page.keyboard.press("Escape");
   // Progress: the same place as before the reload.
-  await expect(footer(page)).toHaveText(where);
+  await expect(bottomBar(page)).toHaveText(where);
   expect((await rows<{ charOffset: number }>(page, "progress"))[0].charOffset).toBeGreaterThan(savedOffset - 1600);
   // Highlight and bookmark.
   expect(live(await rows<{ text: string; deletedAt?: string }>(page, "highlights")).map((h) => h.text)).toEqual([MERGED]);

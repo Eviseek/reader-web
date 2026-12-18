@@ -1,10 +1,10 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { bottomBar, pageCount } from "./footer";
 import { searchCalls } from "./reader-hook";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
-const footer = (page: Page) => page.getByTestId("reader-footer");
 const sidebar = (page: Page) => page.getByTestId("sidebar");
 const field = (page: Page) => sidebar(page).getByRole("searchbox", { name: "Search in book" });
 const groups = (page: Page) => page.getByTestId("search-group");
@@ -17,7 +17,7 @@ async function openSearch(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
   await sidebar(page).getByRole("button", { name: "Search", exact: true }).click();
   await expect(field(page)).toBeFocused();
 }
@@ -88,9 +88,9 @@ test("clicking a card jumps to the match and shades the card", async ({ page }) 
   await field(page).fill("Netherfield");
   const first = cards(page).first();
   await expect(first).toBeVisible({ timeout: 15_000 });
-  const before = await footer(page).textContent();
+  const before = await bottomBar(page).textContent();
   await first.click();
-  await expect(footer(page)).not.toHaveText(before ?? "");
+  await expect(bottomBar(page)).not.toHaveText(before ?? "");
   await expect.poll(() => wordOnScreen(page, "Netherfield"), { timeout: 10_000 }).toBe(true);
   await expect(first).toHaveAttribute("data-selected", "true");
   // Pinned sidebar: still open, results still shown.

@@ -12,6 +12,12 @@ export function pageOf(map: PageMap, charOffset: number): number {
   return Math.min(Math.floor(clamped / map.pageSize) + 1, totalPages(map));
 }
 
+/** Absolute char offset where the 1-based virtual page starts (page clamped to the book). */
+export function pageStartOffset(map: PageMap, page: number): number {
+  const clamped = Math.min(Math.max(page, 1), totalPages(map));
+  return (clamped - 1) * map.pageSize;
+}
+
 /** Index of the section for href (fragment ignored), or -1. */
 export function sectionIndexOf(map: PageMap, href: string): number {
   const target = stripFragment(href);

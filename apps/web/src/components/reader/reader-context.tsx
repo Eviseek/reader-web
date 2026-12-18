@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { Book, Bookmark, Highlight } from "@reader/shared";
+import type { Book, Bookmark, Highlight, Locator } from "@reader/shared";
 import type { Reader, RelocateEvent } from "@/lib/reader/reader";
 
 export type ReaderContextValue = {
@@ -16,6 +16,11 @@ export type ReaderContextValue = {
   highlights: Highlight[];
   /** The book's live bookmarks, sorted by position. */
   bookmarks: Bookmark[];
+  /**
+   * Goes to a position chosen in the UI (sidebar, search, slider), then focuses the book area
+   * so Space turns the page instead of pressing the control again. Rejects if the jump fails.
+   */
+  jump(target: Locator | { charOffset: number } | { cfi: string }): Promise<void>;
   /** Adds or removes the bookmark on the page `relocate` describes. Errors show as a toast. */
   toggleBookmark(): Promise<void>;
   /** Removes one bookmark by id. Errors show as a toast. */
