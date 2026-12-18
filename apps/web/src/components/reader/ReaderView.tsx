@@ -15,6 +15,7 @@ import { useLibraryStore } from "@/lib/store/store-context";
 import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { BottomBar } from "./BottomBar";
+import { PageBookmarkMarker } from "./PageBookmarkMarker";
 import { ReaderContext, type ReaderContextValue } from "./reader-context";
 import { TopBar } from "./TopBar";
 
@@ -320,6 +321,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
           <main className="relative min-h-0 flex-1">
             {/* tabIndex -1: focusable by jump(), not a Tab stop. */}
             <div ref={bookRef} data-testid="book-area" tabIndex={-1} className="absolute inset-0 outline-none" />
+            <PageBookmarkMarker />
             {!reader && !error && (
               <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
             )}
