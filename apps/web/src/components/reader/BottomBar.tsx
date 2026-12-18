@@ -42,8 +42,10 @@ export function BottomBar() {
   const shown = scrub ?? heldPage ?? pageOf(map, offset);
   const entry = tocEntryAt(map, scrub === null && heldPage === null ? offset : pageStartOffset(map, shown));
 
-  const commit = (page: number) => {
-    jump({ charOffset: pageStartOffset(map, page) })
+  // A keyboard step keeps focus on the slider, so the user can keep stepping; a pointer
+  // commit (drag release, track click) moves it to the book, so Space turns the page.
+  const commit = (page: number, focusBook: boolean) => {
+    jump({ charOffset: pageStartOffset(map, page) }, { focusBook })
       .then(() => {
         if (landed.current !== null) setHeld({ page, offset: landed.current });
       })
@@ -83,7 +85,7 @@ export function BottomBar() {
         value={shown}
         disabled={!relocate}
         onValueChange={(v) => setScrub(first(v))}
-        onValueCommitted={(v) => commit(first(v))}
+        onValueCommitted={(v, details) => commit(first(v), details.reason !== "keyboard")}
         thumbProps={{ "aria-label": "Page", "aria-valuetext": `Page ${shown} of ${total}` }}
       />
       <Button variant="ghost" size="icon" aria-label="Next page" disabled={!reader} onClick={() => reader?.next().catch(console.error)}>

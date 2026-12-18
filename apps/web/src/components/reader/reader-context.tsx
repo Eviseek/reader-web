@@ -18,9 +18,10 @@ export type ReaderContextValue = {
   bookmarks: Bookmark[];
   /**
    * Goes to a position chosen in the UI (sidebar, search, slider), then focuses the book area
-   * so Space turns the page instead of pressing the control again. Rejects if the jump fails.
+   * so Space turns the page instead of pressing the control again. `focusBook: false` keeps
+   * focus where it is (slider keyboard steps). Rejects if the jump fails.
    */
-  jump(target: Locator | { charOffset: number } | { cfi: string }): Promise<void>;
+  jump(target: Locator | { charOffset: number } | { cfi: string }, options?: { focusBook?: boolean }): Promise<void>;
   /** Adds or removes the bookmark on the page `relocate` describes. Errors show as a toast. */
   toggleBookmark(): Promise<void>;
   /** Removes one bookmark by id. Errors show as a toast. */

@@ -276,10 +276,10 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const prev = useCallback(() => reader?.prev().catch(console.error), [reader]);
 
   const jump = useCallback(
-    async (target: Locator | { charOffset: number } | { cfi: string }) => {
+    async (target: Locator | { charOffset: number } | { cfi: string }, { focusBook = true }: { focusBook?: boolean } = {}) => {
       await reader?.goTo(target);
       // Review Focus 1: leave the clicked control, so Space turns the page.
-      bookRef.current?.focus({ preventScroll: true });
+      if (focusBook) bookRef.current?.focus({ preventScroll: true });
     },
     [reader],
   );

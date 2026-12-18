@@ -136,6 +136,33 @@ test("bottom bar", async ({ page }) => {
   await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`, { timeout: 15_000 });
   await page.waitForTimeout(500);
   await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`);
+
+  // Keyboard steps keep focus on the slider, so they can be repeated.
+  await expect(slider).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 3}/${TOTAL}`, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 3}/${TOTAL}`);
+  await expect(slider).toBeFocused();
+
+  // A pointer commit (click on the track) moves focus to the book, so Space turns the page.
+  const box = (await page.getByTestId("page-slider").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(slider).not.toBeFocused({ timeout: 15_000 });
+  await expect(page.getByTestId("book-area")).toBeFocused();
+  await page.waitForTimeout(500);
+  const jumped = await currentPage(page);
+  await page.keyboard.press("Space");
+  await expect.poll(() => currentPage(page), { timeout: 15_000 }).toBeGreaterThan(jumped);
+
+  // Back at the end for the screenshot.
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(pageCount(page)).toHaveText(`${TOTAL}/${TOTAL}`, { timeout: 15_000 });
+  await page.keyboard.press("ArrowLeft");
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`, { timeout: 15_000 });
+  await page.waitForTimeout(500);
   await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "ui-04-bottom-bar.png") });
 });
 
