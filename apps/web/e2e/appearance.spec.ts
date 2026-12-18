@@ -121,6 +121,21 @@ test("dark reading view has one colour and no near-black", async ({ page }) => {
     expect(await bg('[data-testid="reader-footer"]')).toBe(reading);
     if (side) expect(await bg('[data-testid="sidebar"]')).toBe(side);
   }
+
+  // A focused dropdown item must stand out from the menu itself (keyboard highlight).
+  await choose(page, "Dark");
+  await page.getByRole("button", { name: "Appearance" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  const focused = menu.locator("[data-highlighted]").first();
+  await expect(focused).toBeVisible();
+  const [itemBg, menuBg] = await Promise.all([
+    focused.evaluate((el) => getComputedStyle(el).backgroundColor),
+    menu.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ]);
+  expect(itemBg).not.toBe(menuBg);
+  await page.keyboard.press("Escape");
 });
 
 test("screenshot: dark reading view, pinned sidebar, page 20", async ({ page }) => {

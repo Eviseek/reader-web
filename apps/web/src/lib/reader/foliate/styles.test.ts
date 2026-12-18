@@ -18,4 +18,16 @@ describe("app reading colour", () => {
     expect(reading(block(css, ":root"))?.toLowerCase()).toBe(THEME_COLORS.light.background);
     expect(reading(block(css, ".dark"))?.toLowerCase()).toBe(THEME_COLORS.dark.background);
   });
+
+  // Hover/focus highlights use --accent and --muted; on a #262626 menu or sidebar they must show.
+  it("dark hover and focus colours differ from the dark surfaces", () => {
+    const css = fs.readFileSync(path.resolve(import.meta.dirname, "../../../app/globals.css"), "utf8");
+    const dark = block(css, ".dark");
+    const get = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(dark)?.[1]?.trim();
+    for (const highlight of ["accent", "muted", "sidebar-accent"])
+      for (const surface of ["popover", "card", "sidebar"]) {
+        expect(get(highlight)).toBeTruthy();
+        expect(get(highlight)).not.toBe(get(surface));
+      }
+  });
 });
