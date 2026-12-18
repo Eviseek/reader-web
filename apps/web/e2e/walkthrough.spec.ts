@@ -1,7 +1,8 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { select } from "./book-select";
-import { bottomBar, pageCount } from "./footer";
+import { bottomBar, currentPage, pageCount } from "./footer";
+import { extremes } from "./pixels";
 
 // One browser context, one story: the whole of Phase 1, as a user would use it. It uses only the
 // UI (no window.__readerTest), so it also runs against `next build && next start` (E2E_PROD=1).
@@ -66,6 +67,43 @@ async function turnPage(page: Page) {
   }).toPass({ timeout: 15_000 });
 }
 
+/** Presses `key` until the page count grows: foliate drops a key press while a page turn is in flight. */
+async function pressUntilNext(page: Page, key: string) {
+  const from = await currentPage(page);
+  await expect(async () => {
+    await page.keyboard.press(key);
+    expect(await currentPage(page)).toBeGreaterThan(from);
+  }).toPass({ intervals: [250], timeout: 15_000 });
+}
+
+/**
+ * The on-screen box of `text` in the book. The book iframe is inside foliate's closed shadow DOM,
+ * so go through the page's frames and measure the text there, then add the iframe's own offset.
+ */
+async function textBox(page: Page, text: string) {
+  for (const frame of page.frames().filter((f) => f !== page.mainFrame())) {
+    const rect = await frame
+      .evaluate((t) => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const i = (n.textContent ?? "").indexOf(t);
+          if (i < 0) continue;
+          const range = document.createRange();
+          range.setStart(n, i);
+          range.setEnd(n, i + t.length);
+          const r = range.getClientRects()[0];
+          return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+        }
+        return null;
+      }, text)
+      .catch(() => null);
+    if (!rect) continue;
+    const at = (await (await frame.frameElement()).boundingBox())!;
+    return { x: at.x + rect.x, y: at.y + rect.y, width: rect.width, height: rect.height };
+  }
+  throw new Error(`"${text}" is not on screen`);
+}
+
 test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async ({ page, context }) => {
   test.setTimeout(120_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -95,6 +133,25 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await turnPage(page);
   await page.screenshot({ path: shot("2-two-pages") });
 
+  // 2b. Space and ArrowDown turn pages too; the bottom bar's slider scrubs, and Go back undoes it.
+  await pressUntilNext(page, "Space");
+  await pressUntilNext(page, "ArrowDown");
+  // The jump to Chapter I. offered its own Go back; two jumps in a row would return to the first
+  // place (by design), so dismiss that one to test the scrub on its own.
+  const goBack = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Go back" }) });
+  await goBack.getByRole("button", { name: "Dismiss" }).click();
+  await expect(goBack).toBeHidden();
+  const beforeScrub = await currentPage(page);
+  const slider = page.getByTestId("page-slider");
+  const box = (await slider.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
+  await expect.poll(() => currentPage(page), { timeout: 15_000 }).toBeGreaterThan(beforeScrub + 100);
+  await expect(goBack).toBeVisible();
+  await page.screenshot({ path: shot("2b-slider-go-back") });
+  await goBack.getByRole("button", { name: "Go back" }).click();
+  await expect.poll(async () => Math.abs((await currentPage(page)) - beforeScrub), { timeout: 15_000 }).toBeLessThanOrEqual(3);
+  await expect(goBack).toBeHidden();
+
   // 3. Dark theme and Literata.
   await choose(page, "Dark");
   await choose(page, "Literata");
@@ -113,6 +170,10 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await expect(texts).toHaveText(["truth", "acknowledged, that a single"]);
   await select(page, PHRASE); // spans two highlights: one merged highlight
   await expect(texts).toHaveText([MERGED]);
+  // The text keeps its colour under the highlight: the brightest pixel in dark is the text colour.
+  await page.mouse.move(0, 0);
+  const { brightest } = await extremes(page, await textBox(page, PHRASE));
+  [0xe8, 0xe6, 0xe3].forEach((v, i) => expect(Math.abs(brightest[i] - v)).toBeLessThanOrEqual(20));
   await tabsSettled(page);
   await page.screenshot({ path: shot("4-highlight-merged") });
 
@@ -129,6 +190,9 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await expect(page.getByTestId("bookmark-toggle")).toHaveAttribute("aria-pressed", "true");
   await tab(page, "Bookmarks").click();
   await expect(page.getByTestId("bookmark-entry")).toHaveCount(1);
+  await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
+  await expect(page.getByTestId("bookmark-group")).toHaveCount(1);
+  await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveText(["Chapter I."]);
   await tabsSettled(page);
   await page.screenshot({ path: shot("6-bookmark") });
 
@@ -170,4 +234,22 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   expect(live(await rows<{ deletedAt?: string }>(page, "bookmarks"))).toHaveLength(1);
   await tabsSettled(page);
   await page.screenshot({ path: shot("8-after-reload") });
+
+  // 9. Unpin the sidebar: after 3 s the bars hide and only the chapter and page count stay.
+  await sidebar(page).getByRole("button", { name: "Pin sidebar" }).click();
+  // Move across the sidebar and out in steps, as a hand would (one jump skips the pointer events).
+  await page.mouse.move(100, 400, { steps: 5 });
+  await page.mouse.move(900, 400, { steps: 5 });
+  const shown = (testId: string) =>
+    page.getByTestId(testId).evaluate((el) => {
+      let o = 1;
+      for (let n: Element | null = el; n; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity);
+      return o;
+    });
+  await expect.poll(() => shown("bottom-bar"), { timeout: 10_000 }).toBe(0);
+  await expect.poll(() => shown("top-bar")).toBe(0);
+  await expect.poll(() => shown("ambient-chapter")).toBe(1);
+  await expect.poll(() => shown("ambient-page")).toBe(1);
+  await expect(page.getByTestId("ambient-page")).toHaveText(/^\d+\/489$/);
+  await page.screenshot({ path: shot("9-bars-hidden") });
 });
