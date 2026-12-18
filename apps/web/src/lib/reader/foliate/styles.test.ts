@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { THEME_COLORS } from "./styles";
+import { contrastRatio } from "../../color";
+import { HIGHLIGHT, THEME_COLORS } from "./styles";
 
 /** Body of the first top-level CSS block whose selector is exactly `selector`. */
 function block(css: string, selector: string): string {
@@ -29,5 +30,28 @@ describe("app reading colour", () => {
         expect(get(highlight)).toBeTruthy();
         expect(get(highlight)).not.toBe(get(surface));
       }
+  });
+});
+
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+describe("highlight keeps the text colour", () => {
+  for (const theme of ["light", "dark"] as const) {
+    it(`${theme}: text over the highlight has contrast >= 4.5`, () => {
+      expect(contrastRatio(THEME_COLORS[theme].text, HIGHLIGHT[theme].color)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  // lighten keeps the brighter of (text, highlight) per channel: text wins if highlight <= text.
+  it("dark: every highlight channel is <= the text channel, and the blend is lighten", () => {
+    const h = channels(HIGHLIGHT.dark.color);
+    channels(THEME_COLORS.dark.text).forEach((t, i) => expect(h[i]).toBeLessThanOrEqual(t));
+    expect(HIGHLIGHT.dark.blendMode).toBe("lighten");
+  });
+
+  it("light: every highlight channel is >= the text channel, and the blend is darken", () => {
+    const h = channels(HIGHLIGHT.light.color);
+    channels(THEME_COLORS.light.text).forEach((t, i) => expect(h[i]).toBeGreaterThanOrEqual(t));
+    expect(HIGHLIGHT.light.blendMode).toBe("darken");
   });
 });

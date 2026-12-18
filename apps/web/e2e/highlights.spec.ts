@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { hasSelection, select } from "./book-select";
+import { extremes } from "./pixels";
 import { highlightOverlay, readerGoTo } from "./reader-hook";
 
 // Fixture facts: "truth universally acknowledged" is in section 1 at absolute offset 29959,
@@ -311,3 +312,26 @@ test("dark theme: select menu and highlights tab", async ({ page }) => {
   await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
   await page.screenshot({ path: shot("select-menu-dark.png") });
 });
+
+// Review Focus: the highlight is an SVG layer over the text; the blend mode must keep the glyphs.
+// Reads real screenshot pixels, so it also proves the blend reaches into the book iframe.
+for (const theme of ["dark", "light"] as const) {
+  test(`highlighted text keeps its colour (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await openAtPhrase(page);
+    await select(page, PHRASE);
+    await expectDrawn(page, [PHRASE]);
+    await page.mouse.move(0, 0); // no hover styling over the text
+    // The book iframe sits in foliate's closed shadow DOM, so reach it through its Frame.
+    const bookFrame = page.frames().find((f) => f !== page.mainFrame());
+    const frame = await (await bookFrame!.frameElement()).boundingBox();
+    const [x, y, width, height] = (await overlay(page))[0].live[0];
+    const clip = { x: frame!.x + x, y: frame!.y + y, width, height };
+    await page.screenshot({ path: shot(`ui-03-highlight-${theme}.png`) });
+
+    const { brightest, darkest } = await extremes(page, clip);
+    const expected = theme === "dark" ? [0xe8, 0xe6, 0xe3] : [0x2b, 0x26, 0x22];
+    const actual = theme === "dark" ? brightest : darkest;
+    actual.forEach((v, i) => expect(Math.abs(v - expected[i])).toBeLessThanOrEqual(20));
+  });
+}
