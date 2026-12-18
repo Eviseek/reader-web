@@ -1,4 +1,5 @@
 import { PAGE_SIZE, type Bookmark, type PageMap } from "@reader/shared";
+import { bucketByToc } from "./search-groups";
 import { tocEntryAt } from "./toc";
 
 /** Characters of page text kept in a bookmark label. */
@@ -28,4 +29,16 @@ export function pageSnippet(text: string | undefined): string {
 export function bookmarkLabel(map: PageMap, charOffset: number, pageText: string | undefined): string {
   const chapter = tocEntryAt(map, charOffset)?.label ?? "";
   return [chapter, pageSnippet(pageText)].filter(Boolean).join(" — ");
+}
+
+/**
+ * Bookmarks grouped by the TOC entry they sit in, in book order. Uses the same bucketing as
+ * search. Text before the first TOC entry is labelled "Beginning".
+ */
+export function groupBookmarksByChapter(map: PageMap, bookmarks: Bookmark[]): { label: string; bookmarks: Bookmark[] }[] {
+  const sorted = bookmarks.map((b) => ({ offset: b.charOffset, b })).sort((a, b) => a.offset - b.offset);
+  return bucketByToc(map.toc, sorted).map(({ tocIndex, items }) => ({
+    label: tocIndex === -1 ? "Beginning" : map.toc[tocIndex].label,
+    bookmarks: items.map((i) => i.b),
+  }));
 }

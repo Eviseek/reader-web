@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PAGE_SIZE, type Bookmark, type PageMap } from "@reader/shared";
-import { bookmarkLabel, bookmarksOnPage, isPageBookmarked, pageSnippet } from "./bookmarks";
+import { bookmarkLabel, bookmarksOnPage, groupBookmarksByChapter, isPageBookmarked, pageSnippet } from "./bookmarks";
 
 const bm = (id: string, charOffset: number, deletedAt?: string): Bookmark => ({
   id,
@@ -37,5 +37,27 @@ describe("labels", () => {
   it("leaves out a missing part", () => {
     expect(bookmarkLabel(map, 0, "Hello")).toBe("Hello");
     expect(bookmarkLabel(map, 200, undefined)).toBe("Chapter I.");
+  });
+});
+
+describe("groupBookmarksByChapter", () => {
+  const map = {
+    toc: [
+      { label: "One", href: "a", depth: 0, charOffset: 100 },
+      { label: "Two", href: "b", depth: 0, charOffset: 1000 },
+      { label: "Three", href: "c", depth: 0, charOffset: 2000 },
+    ],
+  } as unknown as PageMap;
+  it("groups by TOC entry in book order", () => {
+    const groups = groupBookmarksByChapter(map, [bm("a", 150), bm("b", 300), bm("c", 2500)]);
+    expect(groups.map((g) => g.label)).toEqual(["One", "Three"]);
+    expect(groups.map((g) => g.bookmarks.length)).toEqual([2, 1]);
+  });
+  it('puts bookmarks before the first TOC entry under "Beginning", first', () => {
+    const groups = groupBookmarksByChapter(map, [bm("a", 10), bm("b", 1500)]);
+    expect(groups.map((g) => g.label)).toEqual(["Beginning", "Two"]);
+  });
+  it("returns [] for no bookmarks", () => {
+    expect(groupBookmarksByChapter(map, [])).toEqual([]);
   });
 });
