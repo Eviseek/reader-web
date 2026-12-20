@@ -205,7 +205,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const { bookmarks, toggleBookmark: toggleBookmarkAt, removeBookmark } = useBookmarks(book.id, book.pageMap);
   const toggleBookmark = useCallback(() => toggleBookmarkAt(relocate), [toggleBookmarkAt, relocate]);
 
-  // What releasing a selection does: copy or highlight (the select-mode menu), then deselect.
+  // What releasing a selection does: copy or highlight (the select-mode buttons), then deselect.
   const selectModeRef = useRef(selectMode);
   useEffect(() => {
     selectModeRef.current = selectMode;
@@ -410,7 +410,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
           : settingsReady && sidebarShown && <Sidebar overlay={false} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
-          <main className="relative min-h-0 flex-1">
+          <main className="@container relative min-h-0 flex-1">
             {/* tabIndex -1: focusable by jump(), not a Tab stop. */}
             <div ref={bookRef} data-testid="book-area" tabIndex={-1} className="absolute inset-0 outline-none" />
             <PageBookmarkMarker />
