@@ -2,11 +2,12 @@ import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PAGE_SIZE } from "@reader/shared";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
+import { ANY_COUNT, TOTAL_PAGES, TRUTH_OFFSET, TRUTH_PAGE } from "./fixture-facts";
 import { extremes } from "./pixels";
 import { readerGoTo } from "./reader-hook";
 
-// Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 489 virtual pages.
-const TOTAL = 489;
+// Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 367 virtual pages.
+const TOTAL = TOTAL_PAGES;
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 
 /** Imports Pride and Prejudice into an empty library and opens it. */
@@ -108,7 +109,7 @@ test("the page responds to arrows and the footer counts virtual pages", async ({
 test("bottom bar", async ({ page }) => {
   await openBook(page);
   await expect(pageCount(page)).toHaveText(new RegExp(`^\\d+/${TOTAL}$`));
-  await turnPast(page, 20);
+  await turnPast(page, TRUTH_PAGE);
   await expect(chapterLabel(page)).toBeVisible();
 
   // ‹ › turn pages. As with keys, foliate drops a turn while the last one settles, and one
@@ -182,7 +183,7 @@ test("bottom bar", async ({ page }) => {
 
 test("a mouse click on ‹ hands focus to the book, so Space turns forward; Enter on a focused ‹ keeps focus", async ({ page }) => {
   await openBook(page);
-  await turnPast(page, 20);
+  await turnPast(page, TRUTH_PAGE);
   const prevButton = bottomBar(page).getByRole("button", { name: "Previous page" });
   const before = await currentPage(page);
   await expect(async () => {
@@ -239,7 +240,7 @@ test("all page keys turn pages", async ({ page }) => {
   // #1: no side arrows over the page; "Previous/Next page" live in the bottom bar only.
   await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(1);
   await expect(bottomBar(page).getByRole("button", { name: "Next page" })).toBeVisible();
-  await turnPast(page, 20);
+  await turnPast(page, TRUTH_PAGE);
 
   /** Presses `key` until the footer page is above/below where it was. */
   const turnWith = async (key: string, dir: "up" | "down") => {
@@ -291,8 +292,8 @@ test("text runs from the top bar to the bottom bar", async ({ page }) => {
   await openBook(page);
   await page.getByRole("button", { name: "1 page", exact: true }).click();
   await expect.poll(() => columnCount(page)).toBe("1");
-  await readerGoTo(page, { charOffset: 29959 }); // page 20
-  await expect.poll(() => currentPage(page)).toBeGreaterThanOrEqual(20);
+  await readerGoTo(page, { charOffset: TRUTH_OFFSET });
+  await expect.poll(() => currentPage(page)).toBeGreaterThanOrEqual(TRUTH_PAGE);
   await page.mouse.move(630, 380);
   await page.waitForTimeout(500);
   const rects = () =>
@@ -474,7 +475,7 @@ test.describe("auto-hide", () => {
   const BOTTOM = { x: 900, y: 720 - 24 };
 
   /**
-   * Opens the book on page 20 (Chapter I., so there is a chapter to show) with the sidebar open,
+   * Opens the book on the "Chapter I." page (so there is a chapter to show) with the sidebar open,
    * then unpins it and parks the mouse in the middle of the page. `pinned` skips the unpinning.
    */
   async function openUnpinned(page: Page, { pinned = false } = {}) {
@@ -482,8 +483,8 @@ test.describe("auto-hide", () => {
       localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: true }, version: 0 })),
     );
     await openBook(page);
-    await readerGoTo(page, { charOffset: 29959 });
-    await expect(pageCount(page)).toHaveText(`20/${TOTAL}`, { timeout: 15_000 });
+    await readerGoTo(page, { charOffset: TRUTH_OFFSET });
+    await expect(pageCount(page)).toHaveText(`${TRUTH_PAGE}/${TOTAL}`, { timeout: 15_000 });
     if (!pinned) {
       await pinButton(page).click();
       await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
@@ -491,14 +492,14 @@ test.describe("auto-hide", () => {
     await page.mouse.move(MIDDLE.x, MIDDLE.y);
   }
 
-  /** Opens the book on page 20 with the sidebar open and unpinned (no clicks yet). */
+  /** Opens the book on the "Chapter I." page with the sidebar open and unpinned (no clicks yet). */
   async function openWithOverlay(page: Page) {
     await page.addInitScript(() =>
       localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: false }, version: 0 })),
     );
     await openBook(page);
-    await readerGoTo(page, { charOffset: 29959 });
-    await expect(pageCount(page)).toHaveText(`20/${TOTAL}`, { timeout: 15_000 });
+    await readerGoTo(page, { charOffset: TRUTH_OFFSET });
+    await expect(pageCount(page)).toHaveText(`${TRUTH_PAGE}/${TOTAL}`, { timeout: 15_000 });
   }
 
   test("pinning and unpinning with the mouse leaves no hold behind (one instant move away)", async ({ page }) => {
@@ -556,8 +557,8 @@ test.describe("auto-hide", () => {
         expect(await currentPage(page)).toBeGreaterThan(from);
       }).toPass({ intervals: [250], timeout: 15_000 });
       await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
-      await readerGoTo(page, { charOffset: 29959 });
-      await expect(pageCount(page)).toHaveText(`20/${TOTAL}`, { timeout: 15_000 });
+      await readerGoTo(page, { charOffset: TRUTH_OFFSET });
+      await expect(pageCount(page)).toHaveText(`${TRUTH_PAGE}/${TOTAL}`, { timeout: 15_000 });
       await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
     });
   }
@@ -607,7 +608,7 @@ test.describe("auto-hide", () => {
     await expectBars(page, 0);
     await expect(ambientChapter(page)).toBeVisible();
     await expect(ambientChapter(page)).toHaveText(label!);
-    await expect(ambientPage(page)).toHaveText(/^\d+\/489$/);
+    await expect(ambientPage(page)).toHaveText(ANY_COUNT);
     await expect(ambientPage(page)).toHaveText(count!);
     const zone = (await page.getByTestId("bar-zone-bottom").boundingBox())!;
     const ambient = (await ambientPage(page).boundingBox())!;

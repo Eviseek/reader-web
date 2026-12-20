@@ -2,14 +2,15 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { hasSelection, select } from "./book-select";
 import { chapterLabel, pageCount } from "./footer";
+import { ANY_COUNT, TOTAL_PAGES, TRUTH_OFFSET, TRUTH_PAGE } from "./fixture-facts";
 import { extremes } from "./pixels";
 import { highlightOverlay, readerGoTo } from "./reader-hook";
 
 // Fixture facts: "truth universally acknowledged" is in section 1 at absolute offset 29959,
-// on virtual page 20, right after the "Chapter I." heading (fixture-facts.md).
+// on virtual page 15, right after the "Chapter I." heading (fixture-facts.md).
 const PHRASE = "truth universally acknowledged";
-const PHRASE_OFFSET = 29959;
-const META = "Chapter I. · p. 20";
+const PHRASE_OFFSET = TRUTH_OFFSET;
+const META = `Chapter I. · p. ${TRUTH_PAGE}`;
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
@@ -24,13 +25,13 @@ async function openAtPhrase(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await goToPhrase(page);
 }
 
 async function goToPhrase(page: Page) {
   await readerGoTo(page, { charOffset: PHRASE_OFFSET });
-  await expect(pageCount(page)).toHaveText("20/489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(`${TRUTH_PAGE}/${TOTAL_PAGES}`, { timeout: 15_000 });
 }
 
 const overlay = highlightOverlay;
@@ -191,7 +192,7 @@ test("clicking a highlight card goes to it", async ({ page }) => {
   await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
   await openHighlightsTab(page);
   await cards(page).first().click();
-  await expect(pageCount(page)).toHaveText(/^(19|20)\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(new RegExp(`^(${TRUTH_PAGE - 1}|${TRUTH_PAGE})/${TOTAL_PAGES}$`), { timeout: 15_000 });
   await expectDrawn(page, [PHRASE]);
 });
 
@@ -207,7 +208,7 @@ test("Review Focus 2: a highlight stays on the same words after text size, font,
   const backToHighlight = async () => {
     // Layout changes can move the reported position back a little (Task 7); go to the highlight.
     await cards(page).first().click();
-    await expect(pageCount(page)).toHaveText(/^(19|20)\/489$/, { timeout: 15_000 });
+    await expect(pageCount(page)).toHaveText(new RegExp(`^(${TRUTH_PAGE - 1}|${TRUTH_PAGE})/${TOTAL_PAGES}$`), { timeout: 15_000 });
   };
 
   await page.getByRole("button", { name: "Larger text" }).click();
@@ -231,7 +232,7 @@ test("Review Focus 2: a highlight stays on the same words after text size, font,
   await expectDrawn(page, [PHRASE]);
 
   await page.reload();
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await openHighlightsTab(page);
   await expect(cardTexts(page)).toHaveText([PHRASE]);
   await backToHighlight();
@@ -254,7 +255,7 @@ test("Instant Copy copies the selection, shows Copied and makes no highlight", a
 
   // The mode is remembered.
   await page.reload();
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await page.getByRole("button", { name: "Select mode" }).click();
   await expect(page.getByRole("menuitem", { name: "Instant Copy" })).toHaveAttribute("data-active", "true");
 });

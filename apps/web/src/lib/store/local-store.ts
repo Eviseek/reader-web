@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { Book, Bookmark, Highlight, ReadingProgress } from "@reader/shared";
+import { upgradePageMap, type Book, type Bookmark, type Highlight, type ReadingProgress } from "@reader/shared";
 import {
   DuplicateBookError,
   StorageQuotaError,
@@ -34,6 +34,18 @@ class ReaderDb extends Dexie {
     // v2: fileHash is no longer unique, so a soft-deleted book (tombstone) can
     // coexist with a re-added copy. Uniqueness among live books is enforced in putBook.
     this.version(2).stores({ books: "id, fileHash" });
+    // v3: page maps move to the current page size. Runs once, before any read, so the library, the
+    // reader and the sidebar never see a stale map. Positions are char offsets, so they stay valid.
+    this.version(3)
+      .stores({})
+      .upgrade((tx) =>
+        tx
+          .table("books")
+          .toCollection()
+          .modify((b) => {
+            b.pageMap = upgradePageMap(b.pageMap);
+          }),
+      );
   }
 }
 

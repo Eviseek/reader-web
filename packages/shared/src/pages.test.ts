@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { absoluteOffset, pageOf, pageStartOffset, sectionIndexOf, totalPages } from "./pages";
-import type { PageMap } from "./types";
+import { absoluteOffset, pageOf, pageStartOffset, sectionIndexOf, totalPages, upgradePageMap } from "./pages";
+import { PAGE_MAP_VERSION, PAGE_SIZE, type PageMap } from "./types";
 
 const map: PageMap = {
   version: 1,
@@ -75,5 +75,21 @@ describe("sectionIndexOf", () => {
   });
   it("returns -1 when missing", () => {
     expect(sectionIndexOf(map, "zzz.xhtml")).toBe(-1);
+  });
+});
+
+describe("upgradePageMap", () => {
+  it("moves a version-1 map to the current page size and keeps the counted text", () => {
+    const old: PageMap = { ...map, version: 1, pageSize: 1500 };
+    const up = upgradePageMap(old);
+    expect(up.version).toBe(PAGE_MAP_VERSION);
+    expect(up.pageSize).toBe(PAGE_SIZE);
+    expect(up.sections).toEqual(old.sections);
+    expect(up.toc).toEqual(old.toc);
+    expect(up.totalChars).toBe(old.totalChars);
+  });
+  it("returns a current map as the same object", () => {
+    const current: PageMap = { ...map, version: PAGE_MAP_VERSION, pageSize: PAGE_SIZE };
+    expect(upgradePageMap(current)).toBe(current);
   });
 });

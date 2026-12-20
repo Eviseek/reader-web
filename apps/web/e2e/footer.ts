@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 // The reader's bottom bar: "{page}/{total}", the chapter, the page slider and ‹ ›.
 
 export const bottomBar = (page: Page) => page.getByTestId("bottom-bar");
-/** Exactly "{page}/{total}", e.g. "8/489". */
+/** Exactly "{page}/{total}", e.g. "8/367". */
 export const pageCount = (page: Page) => page.getByTestId("page-count");
 export const chapterLabel = (page: Page) => page.getByTestId("chapter-label");
 

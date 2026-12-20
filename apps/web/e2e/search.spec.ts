@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { bottomBar, pageCount } from "./footer";
+import { ANY_COUNT } from "./fixture-facts";
 import { searchCalls } from "./reader-hook";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
@@ -17,7 +18,7 @@ async function openSearch(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await sidebar(page).getByRole("button", { name: "Search", exact: true }).click();
   await expect(field(page)).toBeFocused();
 }
