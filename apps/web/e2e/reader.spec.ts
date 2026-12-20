@@ -155,8 +155,13 @@ test("bottom bar", async ({ page }) => {
   await expect(page.getByTestId("book-area")).toBeFocused();
   await page.waitForTimeout(500);
   const jumped = await currentPage(page);
-  await page.keyboard.press("Space");
-  await expect.poll(() => currentPage(page), { timeout: 15_000 }).toBeGreaterThan(jumped);
+  // After a jump the screen can start a page or two before the shown (held) target, and a
+  // taller page holds more text. So the first Space may only reach the target page: keep
+  // pressing Space until the count passes it.
+  await expect(async () => {
+    await page.keyboard.press("Space");
+    expect(await currentPage(page)).toBeGreaterThan(jumped);
+  }).toPass({ intervals: [250], timeout: 15_000 });
 
   // Back at the end for the screenshot.
   await slider.focus();
@@ -272,6 +277,39 @@ test("1 page / 2 pages switches the column count", async ({ page }) => {
   await expect(page.getByRole("button", { name: "1 page", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "2 pages" }).click();
   await expect.poll(() => columnCount(page)).toBe("2");
+});
+
+test("text runs from the top bar to the bottom bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1260, height: 766 });
+  await openBook(page);
+  await page.getByRole("button", { name: "1 page", exact: true }).click();
+  await expect.poll(() => columnCount(page)).toBe("1");
+  await readerGoTo(page, { charOffset: 29959 }); // page 20
+  await expect.poll(() => currentPage(page)).toBeGreaterThanOrEqual(20);
+  await page.mouse.move(630, 380);
+  await page.waitForTimeout(500);
+  const rects = () =>
+    page.evaluate(() => {
+      const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+      const frame = view?.renderer?.getContents()[0]?.doc.defaultView?.frameElement;
+      const rect = (el: Element | null | undefined) => {
+        const r = el?.getBoundingClientRect();
+        return r ? { top: r.top, bottom: r.bottom } : null;
+      };
+      return {
+        frame: rect(frame),
+        top: rect(document.querySelector('[data-testid="bar-zone-top"]')),
+        bottom: rect(document.querySelector('[data-testid="bar-zone-bottom"]')),
+      };
+    });
+  // The book iframe spans the whole paginator; the margin only sizes the empty rows inside it.
+  await expect(async () => {
+    const r = await rects();
+    expect(r.frame && r.top && r.bottom).toBeTruthy();
+    expect(Math.abs(r.frame!.top - r.top!.bottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.bottom!.top - r.frame!.bottom)).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5_000 });
+  await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "ui-13-taller.png") });
 });
 
 test("text size changes the layout, not the virtual page count", async ({ page }) => {
