@@ -74,14 +74,9 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
       - **middle:** pencil icon, for the **list of highlighted passages** (text snippet + chapter + page; click to jump)
       - **right:** bookmark icon, for the **list of bookmarked pages**, in book order and **grouped under a header per chapter** (#7). Each entry shows `p. N` and a short snippet; the chapter is in the group header, not repeated per entry. Click an entry to jump; remove it with a trailing ×.
     - Dark mode shown in the reference: dark grey panel, white text, muted page numbers.
-  - **Select mode** (no popover). A **menu button** in the top bar sets what selecting text does.
-    - The button shows the current mode's icon: a copy icon (two overlapping squares) or a highlighter icon.
-    - Clicking it opens a small dropdown with two items, each with an icon and a label:
-      - **Instant Copy**
-      - **Instant Highlight**
-
-      The active item is marked with a filled row background.
-    - The style is a rounded dropdown with soft row highlight, matching the reference screenshot the owner supplied.
+  - **Select mode** (no popover). Two **toggle buttons** in the top bar set what selecting text does (#17).
+    - **Instant Copy** (copy icon, two overlapping squares) and **Instant Highlight** (highlighter icon), side by side.
+    - They act like radio buttons: exactly one is pressed, and pressing the other switches the mode. Pressing the pressed one changes nothing; there is no "neither" state. The pressed button has a soft rounded background.
     - **Highlight mode:** releasing a selection highlights it straight away. Selecting text that is already highlighted removes the highlight (overlap rules in §3.1).
     - **Copy mode:** releasing a selection copies the text to the clipboard straight away and shows a brief "Copied" toast. No highlight is made.
     - The browser's selection clears after the action. ⌘C still works in either mode.
