@@ -22,7 +22,7 @@ export function PageBookmarkMarker() {
       onClick={() => void toggleBookmark()}
       className="absolute right-6 top-0 z-10 text-red-600 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-red-400"
     >
-      <Bookmark aria-hidden className="size-8 fill-current" />
+      <Bookmark aria-hidden className="size-12 fill-current" />
     </button>
   );
 }

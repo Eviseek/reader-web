@@ -231,6 +231,28 @@ test("marker shows on a bookmarked page and removes it", async ({ page }) => {
   await expect(sidebar(page)).toContainText("No bookmarks yet");
 });
 
+test("marker is 48 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 720 });
+  await openBook(page);
+  await toggle(page).click();
+  const icon = page.getByTestId("page-bookmark-marker").locator("svg");
+  await expect(icon).toBeVisible();
+  const box = (await icon.boundingBox())!;
+  expect(Math.abs(box.width - 48)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.height - 48)).toBeLessThanOrEqual(1);
+});
+
+test("narrow window: the marker stays clickable (screenshot)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBook(page);
+  await toggle(page).click();
+  const marker = page.getByTestId("page-bookmark-marker");
+  await expect(marker).toBeVisible();
+  await page.screenshot({ path: shot("ui-14-marker-narrow.png") });
+  await marker.click();
+  await expect(marker).toHaveCount(0);
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`${theme} theme: marker on the right page's corner (screenshot)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
