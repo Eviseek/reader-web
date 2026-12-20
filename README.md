@@ -33,7 +33,7 @@ pnpm dev                      # http://localhost:3000
 ## Architecture in short
 - **`Reader` interface** (`src/lib/reader/reader.ts`): the only reader API the UI uses. foliate-js is imported *only* in `src/lib/reader/foliate/`. Why: the UI stays independent of one library's quirks, and swapping or upgrading it touches one folder.
 - **`LibraryStore` interface** (`src/lib/store/library-store.ts`): books, progress, highlights, bookmarks. Phase 1 implements it with Dexie. Why an interface: Phase 2 adds an API-backed implementation and the UI doesn't change.
-- **Virtual pages**: each book is split into pages of 1,500 visible characters, so page numbers don't change with font, size or window. Positions are stored as a `Locator` plus absolute character offsets, never as page numbers, so they survive layout changes.
+- **Virtual pages**: each book is split into pages of 2,000 visible characters, so page numbers don't change with font, size or window. Positions are stored as a `Locator` plus absolute character offsets, never as page numbers, so they survive layout changes.
 - **`@reader/shared`**: the highlight overlap rules and page math live here and are unit-tested without a browser.
 - **CSP** (`src/proxy.ts`, `src/lib/csp.ts`): books render in same-origin iframes, so a book's own scripts could run with our privileges. A per-request nonce policy blocks them; there is a test with a hostile book.
 
