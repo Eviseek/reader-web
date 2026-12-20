@@ -1,4 +1,4 @@
-import { PAGE_SIZE, type Bookmark, type PageMap } from "@reader/shared";
+import { type Bookmark, type PageMap } from "@reader/shared";
 import { bucketByToc } from "./search-groups";
 import { tocEntryAt } from "./toc";
 
@@ -6,17 +6,18 @@ import { tocEntryAt } from "./toc";
 export const LABEL_SNIPPET_MAX = 60;
 
 /**
- * The live bookmarks on the page that starts at `charOffset`: those whose own offset falls in
- * [charOffset, charOffset + PAGE_SIZE). The reader doesn't expose where the visible text ends,
- * so one virtual page stands in for it.
+ * The live bookmarks on the screen that shows text [start, end): those whose own offset falls in
+ * it. A screen with no text (the image-only cover, a full-page image) has end == start, so the
+ * window is at least [start, start + 1) and a bookmark made there still matches.
  */
-export function bookmarksOnPage(bookmarks: Bookmark[], charOffset: number): Bookmark[] {
-  return bookmarks.filter((b) => !b.deletedAt && b.charOffset >= charOffset && b.charOffset < charOffset + PAGE_SIZE);
+export function bookmarksOnPage(bookmarks: Bookmark[], start: number, end: number): Bookmark[] {
+  const to = Math.max(end, start + 1);
+  return bookmarks.filter((b) => !b.deletedAt && b.charOffset >= start && b.charOffset < to);
 }
 
-/** Whether the page that starts at `charOffset` is bookmarked. */
-export function isPageBookmarked(bookmarks: Bookmark[], charOffset: number): boolean {
-  return bookmarksOnPage(bookmarks, charOffset).length > 0;
+/** Whether the screen that shows text [start, end) is bookmarked. */
+export function isPageBookmarked(bookmarks: Bookmark[], start: number, end: number): boolean {
+  return bookmarksOnPage(bookmarks, start, end).length > 0;
 }
 
 /** First 60 chars of the page text, whitespace collapsed; "…" marks a cut. */

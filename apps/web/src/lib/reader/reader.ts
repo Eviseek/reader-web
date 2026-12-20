@@ -8,7 +8,11 @@ import type { BookMeta, FontId, Highlight, Locator, PageMap, Span } from "@reade
 
 export type BookInfo = { title: string; author: string; meta: BookMeta };
 /** charOffset = absolute offset of the first visible char. */
-export type RelocateEvent = { locator: Locator; charOffset: number };
+/**
+ * `charOffset` is where the visible text starts, `endCharOffset` where it ends (absolute,
+ * exclusive; in 2-page mode it covers both columns). Equal on a screen with no text.
+ */
+export type RelocateEvent = { locator: Locator; charOffset: number; endCharOffset: number };
 /** Already trimmed; a whitespace-only selection is never emitted. */
 export type SelectionEvent = { span: Span; text: string; locator: Locator };
 /** A span's visible text and a Locator for its start (CFI of the span in its first section). */

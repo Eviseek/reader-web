@@ -14,7 +14,7 @@ import { useReaderContext } from "./reader-context";
  */
 export function PageBookmarkMarker() {
   const { bookmarks, relocate, toggleBookmark } = useReaderContext();
-  if (!relocate || !isPageBookmarked(bookmarks, relocate.charOffset)) return null;
+  if (!relocate || !isPageBookmarked(bookmarks, relocate.charOffset, relocate.endCharOffset)) return null;
 
   return (
     <button

@@ -66,7 +66,7 @@ export function useBookmarks(
     (at: RelocateEvent | null) =>
       enqueue(async () => {
         if (!at) return;
-        const onPage = bookmarksOnPage(current.current, at.charOffset);
+        const onPage = bookmarksOnPage(current.current, at.charOffset, at.endCharOffset);
         if (onPage.length > 0) {
           for (const b of onPage) await store.deleteBookmark(b.id);
           const gone = new Set(onPage.map((b) => b.id));

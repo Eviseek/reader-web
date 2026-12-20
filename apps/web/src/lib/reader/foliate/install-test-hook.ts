@@ -4,6 +4,7 @@ import type { HighlightOverlayEntry, ReaderTestHook } from "../test-hook";
 export type TestHookHost = {
   goTo: ReaderTestHook["goTo"];
   searchCalls(): number;
+  relocate: ReaderTestHook["relocate"];
   viewRect(): DOMRect | undefined;
   /** The drawn highlights of the loaded section: range + the SVG element drawn for it. */
   drawn(): Iterable<{ range: Range; element: SVGElement }>;
@@ -18,6 +19,7 @@ export function installTestHook(host: TestHookHost): () => void {
   const hook: ReaderTestHook = {
     goTo: (target) => host.goTo(target),
     searchCalls: () => host.searchCalls(),
+    relocate: () => host.relocate(),
     highlightOverlay: (): HighlightOverlayEntry[] => {
       const viewBox = host.viewRect();
       return [...host.drawn()].map(({ range, element }) => {

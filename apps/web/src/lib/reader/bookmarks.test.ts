@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAGE_SIZE, type Bookmark, type PageMap } from "@reader/shared";
+import { type Bookmark, type PageMap } from "@reader/shared";
 import { bookmarkLabel, bookmarksOnPage, groupBookmarksByChapter, isPageBookmarked, pageSnippet } from "./bookmarks";
 
 const bm = (id: string, charOffset: number, deletedAt?: string): Bookmark => ({
@@ -15,15 +15,21 @@ const bm = (id: string, charOffset: number, deletedAt?: string): Bookmark => ({
 
 describe("isPageBookmarked", () => {
   const list = [bm("a", 1000)];
-  it("is true from the page start up to one page later (end exclusive)", () => {
-    expect(isPageBookmarked(list, 1000)).toBe(true);
-    expect(isPageBookmarked(list, 1000 - PAGE_SIZE + 1)).toBe(true);
-    expect(isPageBookmarked(list, 1000 - PAGE_SIZE)).toBe(false);
-    expect(isPageBookmarked(list, 1001)).toBe(false);
+  it("in window: [start, end), end exclusive", () => {
+    expect(isPageBookmarked(list, 1000, 1800)).toBe(true);
+    expect(isPageBookmarked([bm("a", 1799)], 1000, 1800)).toBe(true);
+    expect(isPageBookmarked([bm("a", 1800)], 1000, 1800)).toBe(false);
+    expect(isPageBookmarked([bm("a", 999)], 1000, 1800)).toBe(false);
   });
-  it("ignores soft-deleted bookmarks and returns every match", () => {
-    expect(isPageBookmarked([bm("d", 1000, "2026-01-01")], 1000)).toBe(false);
-    expect(bookmarksOnPage([bm("a", 10), bm("b", 20), bm("c", 5000)], 0).map((b) => b.id)).toEqual(["a", "b"]);
+  it("empty screen still matches its start", () => {
+    expect(isPageBookmarked([bm("a", 500)], 500, 500)).toBe(true);
+    expect(isPageBookmarked([bm("a", 501)], 500, 500)).toBe(false);
+  });
+  it("deleted bookmarks never match", () => {
+    expect(isPageBookmarked([bm("d", 1000, "2026-01-01")], 1000, 1800)).toBe(false);
+  });
+  it("bookmarksOnPage returns every match", () => {
+    expect(bookmarksOnPage([bm("a", 10), bm("b", 20), bm("c", 5000)], 0, 100).map((b) => b.id)).toEqual(["a", "b"]);
   });
 });
 
