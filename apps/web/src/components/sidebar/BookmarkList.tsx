@@ -35,8 +35,12 @@ export function BookmarkList({
   return (
     <div data-testid="bookmark-list" className="flex flex-col gap-3 p-2">
       {groupBookmarksByChapter(map, bookmarks).map((group, gi) => (
-        <section key={`${gi}-${group.label}`} data-testid="bookmark-group">
-          <h3 className="px-2.5 pb-1 text-xs text-muted-foreground">{group.label}</h3>
+        <section
+          key={`${gi}-${group.label}`}
+          data-testid="bookmark-group"
+          className="not-first:border-t not-first:border-border/60 not-first:pt-3"
+        >
+          <h3 className="px-2.5 pb-1 text-xs font-medium text-group-heading">{group.label}</h3>
           <ul className="flex flex-col gap-1">
             {group.bookmarks.map((b) => {
               const page = `p. ${pageOf(map, b.charOffset)}`;

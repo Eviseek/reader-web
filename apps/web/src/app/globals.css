@@ -7,6 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-reading: var(--reading);
+  --color-group-heading: var(--group-heading);
   --color-foreground: var(--foreground);
   --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -54,6 +55,7 @@
   --background: oklch(0.962 0.018 85);
   /* Reading view: must equal THEME_COLORS (foliate/styles.ts); styles.test.ts checks it. */
   --reading: #fbf8f3;
+  --group-heading: #9a3412;
   --foreground: oklch(0.26 0.025 60);
   --card: oklch(0.975 0.014 85);
   --card-foreground: oklch(0.26 0.025 60);
@@ -90,6 +92,7 @@
 .dark {
   --background: #1f1f1f;
   --reading: #1f1f1f;
+  --group-heading: #fdba74;
   --foreground: oklch(0.985 0 0);
   --card: #262626;
   --card-foreground: oklch(0.985 0 0);
