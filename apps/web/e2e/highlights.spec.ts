@@ -65,9 +65,8 @@ async function tabsSettled(page: Page) {
 }
 
 async function setSelectMode(page: Page, mode: "Instant Copy" | "Instant Highlight") {
-  await page.getByRole("button", { name: "Select mode" }).click();
-  await page.getByRole("menuitem", { name: mode }).click();
-  await expect(page.getByRole("menu")).toBeHidden();
+  await page.getByRole("button", { name: mode }).click();
+  await expect(page.getByRole("button", { name: mode })).toHaveAttribute("aria-pressed", "true");
 }
 
 /**
@@ -256,8 +255,8 @@ test("Instant Copy copies the selection, shows Copied and makes no highlight", a
   // The mode is remembered.
   await page.reload();
   await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
-  await page.getByRole("button", { name: "Select mode" }).click();
-  await expect(page.getByRole("menuitem", { name: "Instant Copy" })).toHaveAttribute("data-active", "true");
+  await expect(page.getByRole("button", { name: "Instant Copy" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Instant Highlight" })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("Review Focus 4: a denied clipboard shows Couldn't copy", async ({ page }) => {
@@ -285,22 +284,40 @@ test("Review Focus 4: a whitespace-only selection creates no highlight", async (
   expect((await savedHighlights(page)).map((h) => h.text)).toEqual([PHRASE]);
 });
 
-test("the select-mode menu shows both modes with the active one marked", async ({ page }) => {
+test("copy and highlight are separate buttons", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openAtPhrase(page);
-  const button = page.getByRole("button", { name: "Select mode" });
-  await expect(button).toHaveAttribute("data-mode", "highlight");
-  await button.click();
-  const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Instant Copy", "Instant Highlight"]);
-  await expect(menu.getByRole("menuitem", { name: "Instant Highlight" })).toHaveAttribute("data-active", "true");
-  await expect(menu.getByRole("menuitem", { name: "Instant Copy" })).not.toHaveAttribute("data-active", "true");
-  await expect(menu).toHaveCSS("opacity", "1");
-  await page.screenshot({ path: shot("select-menu.png") });
-  await menu.getByRole("menuitem", { name: "Instant Copy" }).click();
-  await expect(button).toHaveAttribute("data-mode", "copy");
+  const copy = page.getByRole("button", { name: "Instant Copy" });
+  const highlight = page.getByRole("button", { name: "Instant Highlight" });
+  await expect(copy).toBeVisible();
+  await expect(highlight).toBeVisible();
+  await expect(page.getByRole("button", { name: "Select mode" })).toHaveCount(0);
+  await expect(highlight).toHaveAttribute("aria-pressed", "true"); // the default
+  await expect(copy).toHaveAttribute("aria-pressed", "false");
+  await openHighlightsTab(page);
+
+  await copy.click();
+  await expect(copy).toHaveAttribute("aria-pressed", "true");
+  await expect(highlight).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("top-bar").screenshot({ path: shot("ui-17-select-buttons.png") });
+  await select(page, PHRASE);
+  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+  expect(await overlay(page)).toEqual([]);
+  expect(await savedHighlights(page)).toEqual([]);
+
+  await highlight.click();
+  await expect(highlight).toHaveAttribute("aria-pressed", "true");
+  await expect(copy).toHaveAttribute("aria-pressed", "false");
+  await select(page, PHRASE);
+  await expect(cardTexts(page)).toHaveText([PHRASE]);
+  await expectDrawn(page, [PHRASE]);
+
+  // Pressing the pressed button keeps the mode: there is no "neither" state.
+  await highlight.click();
+  await expect(highlight).toHaveAttribute("aria-pressed", "true");
 });
 
-test("dark theme: select menu and highlights tab", async ({ page }) => {
+test("dark theme: select buttons and highlights tab", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openAtPhrase(page);
   await openHighlightsTab(page);
@@ -309,9 +326,9 @@ test("dark theme: select menu and highlights tab", async ({ page }) => {
   await expectDrawn(page, [PHRASE]);
   await tabsSettled(page);
   await page.screenshot({ path: shot("highlights-tab-dark.png") });
-  await page.getByRole("button", { name: "Select mode" }).click();
-  await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
-  await page.screenshot({ path: shot("select-menu-dark.png") });
+  await page.getByRole("button", { name: "Instant Copy" }).click();
+  await expect(page.getByRole("button", { name: "Instant Copy" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("top-bar").screenshot({ path: shot("ui-17-select-buttons-dark.png") });
 });
 
 // Review Focus: the highlight is an SVG layer over the text; the blend mode must keep the glyphs.

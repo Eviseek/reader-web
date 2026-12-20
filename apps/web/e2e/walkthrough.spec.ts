@@ -48,9 +48,8 @@ async function choose(page: Page, name: string) {
 }
 
 async function setSelectMode(page: Page, mode: "Instant Copy" | "Instant Highlight") {
-  await page.getByRole("button", { name: "Select mode" }).click();
-  await page.getByRole("menuitem", { name: mode }).click();
-  await expect(page.getByRole("menu")).toBeHidden();
+  await page.getByRole("button", { name: mode }).click();
+  await expect(page.getByRole("button", { name: mode })).toHaveAttribute("aria-pressed", "true");
 }
 
 /** The saved bookmark's offset and the book's TOC (offsets only; the label comes from the entry). */
@@ -252,9 +251,7 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await expect(page.locator("html")).toHaveClass(/dark/);
   const settings = await page.evaluate(() => JSON.parse(localStorage.getItem("reader-settings-v1")!).state);
   expect(settings).toMatchObject({ theme: "dark", font: "literata", selectMode: "copy", pages: 2 });
-  await page.getByRole("button", { name: "Select mode" }).click();
-  await expect(page.getByRole("menuitem", { name: "Instant Copy" })).toHaveAttribute("data-active", "true");
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Instant Copy" })).toHaveAttribute("aria-pressed", "true");
   // Progress: the same place as before the reload.
   await expect(bottomBar(page)).toHaveText(where);
   expect((await rows<{ charOffset: number }>(page, "progress"))[0].charOffset).toBeGreaterThan(savedOffset - 1600);
