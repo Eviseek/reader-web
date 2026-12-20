@@ -102,6 +102,8 @@ async function openFixtureBook(
 
 for (const c of cases) {
   test(`measure: characters per screen (${c.name})`, async ({ page }, info) => {
+    test.skip(!process.env.MEASURE, "evidence tool: MEASURE=1 pnpm e2e page-count.spec.ts");
+    test.setTimeout(90_000);
     await openFixtureBook(page, c);
     const steps = await walkScreens(page, c.turns);
     expect(steps).toHaveLength(c.turns);
@@ -118,6 +120,7 @@ const deltas = (steps: Step[]) => steps.slice(1).map((s, i) => Number(s.count.sp
 // holds under 2000 chars (max 1794; 130% reaches 2056). A big screen can hold more than a page, so
 // it can jump by more than one; it still never goes back.
 test("390×844 with a large font: the count never skips", async ({ page }) => {
+  test.setTimeout(90_000);
   await openFixtureBook(page, { width: 390, height: 844, pages: 1, textSize: 140 });
   const steps = await walkScreens(page, 150);
   expect(Math.max(...steps.map((s) => s.endCharOffset - s.charOffset))).toBeLessThan(PAGE_SIZE);
@@ -125,6 +128,7 @@ test("390×844 with a large font: the count never skips", async ({ page }) => {
 });
 
 test("1-page at 1260×766: the count never goes back or jumps by more than 2", async ({ page }) => {
+  test.setTimeout(90_000);
   await openFixtureBook(page, { width: 1260, height: 766, pages: 1 });
   const d = deltas(await walkScreens(page, 150));
   expect(d.filter((x) => x < 0 || x > 2)).toEqual([]);

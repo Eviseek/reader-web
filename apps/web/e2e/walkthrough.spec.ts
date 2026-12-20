@@ -6,8 +6,8 @@ import { ANY_COUNT, TOTAL_PAGES, TRUTH_PAGE } from "./fixture-facts";
 import { extremes } from "./pixels";
 
 // One browser context, one story: the whole of Phase 1, as a user would use it. It uses only the
-// UI (no window.__readerTest), so it also runs against `next build && next start` (E2E_PROD=1).
-// Fixture facts (fixture-facts.md): "Chapter I." opens on virtual page 15 of 367.
+// UI and the test hook only optionally, so it also runs against `next build && next start` (E2E_PROD=1).
+// Fixture facts (e2e/fixture-facts.ts): "Chapter I." opens on virtual page 15 of 367.
 const PHRASE = "truth universally acknowledged";
 const MERGED = "truth universally acknowledged, that a single";
 
@@ -334,8 +334,13 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   // Unpinned in step 9: the overlay sidebar auto-hid with the bars; moving into the top zone brings the chrome back.
   await page.mouse.move(900, 10);
   await expect.poll(() => shown("sidebar")).toBe(1);
-  await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
-  expect(await sidebar(page).evaluate((el) => el.hasAttribute("inert"))).toBe(true);
+  // One round trip: click, then read after a microtask. A separate read could land after the 200 ms slide.
+  const inert = await page.evaluate(async () => {
+    document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+    await Promise.resolve();
+    return document.querySelector('[data-testid=sidebar]')?.hasAttribute("inert");
+  });
+  expect(inert, "inert at once, while it slides away").toBe(true);
   await expect(sidebar(page)).toHaveCount(0, { timeout: 1_000 });
 
   // 10. (#15) The count only ever rises by 0 or 1 over 20 turns. That needs screens that hold under

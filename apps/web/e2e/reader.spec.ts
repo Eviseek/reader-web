@@ -6,7 +6,7 @@ import { ANY_COUNT, TOTAL_PAGES, TRUTH_OFFSET, TRUTH_PAGE } from "./fixture-fact
 import { extremes } from "./pixels";
 import { readerGoTo } from "./reader-hook";
 
-// Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 367 virtual pages.
+// Facts about the fixture (see e2e/fixture-facts.ts): 733,276 visible chars → 367 virtual pages.
 const TOTAL = TOTAL_PAGES;
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 
