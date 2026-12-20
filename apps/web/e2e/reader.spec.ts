@@ -691,49 +691,72 @@ test.describe("auto-hide", () => {
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     };
 
-    test("a tap on a hidden bar's button only brings the bars back; it doesn't press the button", async ({ page }) => {
-      await openUnpinned(page);
-      const next = await centre(bottomBar(page).getByRole("button", { name: "Next page" }));
-      await page.waitForTimeout(HIDE_WAIT);
-      await expectBars(page, 0);
-      const count = await pageCount(page).textContent();
-      await page.touchscreen.tap(next.x, next.y);
-      await expectBars(page, 1);
-      await page.waitForTimeout(1000);
-      await expect(pageCount(page)).toHaveText(count!);
+    /**
+     * The tap-reveal guard (useTapRevealGuard). With reduced motion the reveal is instant: the
+     * control the user saw snaps back under the finger before the tap's click arrives, so without
+     * the guard the click would press it. (With the 200 ms slide the control is still on its way
+     * back, so the click would miss it either way, and these tests would prove nothing.)
+     */
+    test.describe("reduced motion", () => {
+      test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: "reduce" }));
 
-      // Shown, a tap presses it as usual.
-      await page.touchscreen.tap(next.x, next.y);
-      await expect.poll(() => currentPage(page), { timeout: 15_000 }).toBeGreaterThan(Number(count!.split("/")[0]));
-    });
+      /**
+       * A tap held for 100 ms, like a finger. `touchscreen.tap` lifts at once, racing the reveal's
+       * render: the click then sometimes still lands on the hidden layer, so a missing guard
+       * passed some runs. Held, the revealed control is under the finger when it lifts.
+       */
+      const fingerTap = async (page: Page, { x, y }: { x: number; y: number }) => {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        await page.waitForTimeout(100);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.detach();
+      };
 
-    test("a tap in the top zone over the faded sidebar doesn't press the sidebar's button", async ({ page }) => {
-      await openUnpinned(page);
-      // The sidebar's "Hide sidebar" button sits inside the top zone's height. Hidden, the
-      // sidebar is out of the way, so the tap reaches the zone, and the reveal brings the button
-      // back under the finger before it lifts.
-      const hide = await centre(page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }));
-      await page.waitForTimeout(HIDE_WAIT);
-      await expectBars(page, 0);
-      await page.touchscreen.tap(hide.x, hide.y);
-      await expectBars(page, 1);
-      await page.waitForTimeout(1000);
-      await expect(page.getByTestId("sidebar")).toHaveCount(1);
-    });
+      test("a tap on a hidden bar's button only brings the bars back; it doesn't press the button", async ({ page }) => {
+        await openUnpinned(page);
+        const next = await centre(bottomBar(page).getByRole("button", { name: "Next page" }));
+        await page.waitForTimeout(HIDE_WAIT);
+        await expectBars(page, 0);
+        const count = await pageCount(page).textContent();
+        await fingerTap(page, next);
+        await expectBars(page, 1);
+        await page.waitForTimeout(1000);
+        await expect(pageCount(page)).toHaveText(count!);
 
-    test("a tap on the hidden Library link doesn't navigate", async ({ page }) => {
-      await openUnpinned(page);
-      // Close the sidebar, or the shown sidebar would cover the link once the bars come back.
-      await page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }).click();
-      await page.mouse.move(MIDDLE.x, MIDDLE.y);
-      const url = page.url();
-      const link = await centre(topBar(page).getByRole("link", { name: "Library" }));
-      await page.waitForTimeout(HIDE_WAIT);
-      await expectBars(page, 0);
-      await page.touchscreen.tap(link.x, link.y);
-      await expectBars(page, 1);
-      await page.waitForTimeout(1000);
-      expect(page.url()).toBe(url);
+        // Shown, a tap presses it as usual.
+        await page.touchscreen.tap(next.x, next.y);
+        await expect.poll(() => currentPage(page), { timeout: 15_000 }).toBeGreaterThan(Number(count!.split("/")[0]));
+      });
+
+      test("a tap in the top zone over the faded sidebar doesn't press the sidebar's button", async ({ page }) => {
+        await openUnpinned(page);
+        // The sidebar's "Hide sidebar" button sits inside the top zone's height. Hidden, the
+        // sidebar is out of the way, so the tap reaches the zone, and the instant reveal puts the
+        // button back under the finger before the click.
+        const hide = await centre(page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }));
+        await page.waitForTimeout(HIDE_WAIT);
+        await expectBars(page, 0);
+        await fingerTap(page, hide);
+        await expectBars(page, 1);
+        await page.waitForTimeout(1000);
+        await expect(page.getByTestId("sidebar")).toHaveCount(1);
+      });
+
+      test("a tap on the hidden Library link doesn't navigate", async ({ page }) => {
+        await openUnpinned(page);
+        // Close the sidebar, or the shown sidebar would cover the link once the bars come back.
+        await page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }).click();
+        await page.mouse.move(MIDDLE.x, MIDDLE.y);
+        const url = page.url();
+        const link = await centre(topBar(page).getByRole("link", { name: "Library" }));
+        await page.waitForTimeout(HIDE_WAIT);
+        await expectBars(page, 0);
+        await fingerTap(page, link);
+        await expectBars(page, 1);
+        await page.waitForTimeout(1000);
+        expect(page.url()).toBe(url);
+      });
     });
   });
 
