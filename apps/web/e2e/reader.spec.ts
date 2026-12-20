@@ -155,9 +155,16 @@ test("bottom bar", async ({ page }) => {
   await expect(page.getByTestId("book-area")).toBeFocused();
   await page.waitForTimeout(500);
   const jumped = await currentPage(page);
-  // After a jump the screen can start a page or two before the shown (held) target, and a
-  // taller page holds more text. So the first Space may only reach the target page: keep
-  // pressing Space until the count passes it.
+  // After a jump the screen starts on the spread that holds the target, which can begin a page
+  // or two before it. So the first Space may only reach the target page in the count. The count
+  // alone can't tell a swallowed press from that, so check the paginator itself: ONE press must
+  // move it forward one screen.
+  const screenIndex = () =>
+    page.evaluate(() => (document.querySelector("foliate-view") as unknown as { renderer: { page: number } }).renderer.page);
+  const screenBefore = await screenIndex();
+  await page.keyboard.press("Space");
+  await expect.poll(screenIndex, { timeout: 15_000 }).toBe(screenBefore + 1);
+  // Then the count passes the jump within a few more presses (each waits for the turn to settle).
   await expect(async () => {
     await page.keyboard.press("Space");
     expect(await currentPage(page)).toBeGreaterThan(jumped);
