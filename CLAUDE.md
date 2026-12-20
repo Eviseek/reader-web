@@ -28,6 +28,10 @@ Personal EPUB reader web app. pnpm monorepo: `apps/web` (Next.js 16, App Router,
 - **Theme colours:** the CSS variable `--reading` must match `THEME_COLORS`; a drift test checks it. Change both together.
 - **Page keys** (Space, arrows) live in `page-keys.ts`; don't add key handling elsewhere.
 - **E2E rewrites screenshots:** `pnpm e2e` regenerates the tracked `apps/web/e2e/__screenshots__/*.png`. Review `git status` after a run and commit or revert them on purpose.
+- **Page margins:** `PAGE_MARGIN_BLOCK = "0px"` in `foliate/styles.ts`: the page has no top/bottom band, so text runs from bar to bar. The page bookmark marker is 48 px from `sm` up; below `sm` it is 24 px at `right-0`, in the page margin, so it covers no text.
+- **Bookmark window:** "bookmarked on this page" is `[start, max(end, start+1))`, where `end` is the reader's `endCharOffset` (where the screen ends), not a fixed page size.
+- **Slide animation (#18):** the bars slide with `SLIDE` (200 ms). The overlay sidebar stays mounted while it slides out, through `usePresence` (a timer, not `transitionend`, which never fires under reduced motion or in a hidden tab). The pinned sidebar does not animate: animating its width re-paginates the book every frame and drifts the position. Tap-guard tests run with reduced motion plus a CDP `fingerTap`.
+- **Page count:** a screen holding under 2000 chars moves the count by 0 or +1; a bigger screen (1260×766 and up) can move it by +2 or more, never back. Specs that assert a strict 0/+1 use 390×844 at 140% text.
 - Next 16 differs from older versions: read `node_modules/next/dist/docs/` before using an API from memory.
 
 ## Conventions
