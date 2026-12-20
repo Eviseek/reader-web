@@ -91,7 +91,7 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
     - **Atkinson Hyperlegible** (high legibility)
 
     The chosen font overrides the book's body font. Headings and code keep their own styles.
-  - Toolbar: ☰, ← Library, book title, then an icon group: **[🔖 bookmark page] [select-mode menu]**, then the page-mode toggle, text size and **Aa** (a menu with font + theme).
+  - Toolbar: ☰, ← Library, book title, then an icon group: **[🔖 bookmark page] [Instant Copy] [Instant Highlight]**, then the page-mode toggle, text size and **Aa** (a menu with font + theme).
   - The icons are outline style, as in the reference: plain icons with a subtle rounded background on hover or when active.
   - **Bookmark page button** sits right next to the select-mode button. It toggles a bookmark on the current page, shown as an outline icon when there's no bookmark and filled when the page is bookmarked. A red bookmark marker hangs from the top-right corner of the book area while the page is bookmarked; clicking it removes the bookmark. Bookmarks are added with this button, and removed with the button, the marker or the sidebar ×.
   - Footer (bottom bar), one row: `‹ │ 9/241 · Chapter 1 │ page slider │ ›`, using **virtual pages** (see below). The slider previews the page while dragging and jumps by `{ charOffset }` on release.
@@ -247,7 +247,7 @@ Positions are **never** stored as page numbers for EPUB, because page numbers ch
 - Reader layout: sidebar open by default and hideable, 1/2-page toggle, text size control.
 - No selection popover. Instead, a top-bar toggle chooses what selecting does (Highlight or Copy), as in Readable. In Highlight mode, selecting highlighted text removes the highlight.
 - Dark mode and font choice are in Phase 1.
-- The top bar has a bookmark-page button next to the select-mode menu (Instant Copy / Instant Highlight), styled like the reference screenshot. No drawing tool.
+- The top bar has a bookmark-page button next to the Instant Copy and Instant Highlight buttons, styled like the reference screenshot. No drawing tool.
 - Sidebar from the owner's reference:
   - book header with an ⓘ info modal
   - chapters with page numbers and a "Current position" row
