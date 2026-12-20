@@ -53,9 +53,26 @@ async function setSelectMode(page: Page, mode: "Instant Copy" | "Instant Highlig
   await expect(page.getByRole("menu")).toBeHidden();
 }
 
-// A bookmark is filed under the chapter of the screen's first visible character. After the jump to
-// "Chapter I." this screen starts at offset 29185, on the title page, a little before the heading.
-const TITLE_PAGE_LABEL = "PRIDE. and PREJUDICE";
+/** The saved bookmark's offset and the book's TOC (offsets only; the label comes from the entry). */
+const savedBookmark = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ charOffset: number; toc: { label: string; charOffset: number }[] }>((resolve, reject) => {
+        const open = indexedDB.open("reader");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(["bookmarks", "books"]);
+          const bms = tx.objectStore("bookmarks").getAll();
+          const books = tx.objectStore("books").getAll();
+          tx.oncomplete = () => {
+            db.close();
+            resolve({ charOffset: bms.result[0].charOffset, toc: books.result[0].pageMap.toc });
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
 
 async function goToChapterI(page: Page) {
   await tab(page, "Chapters").click();
@@ -191,13 +208,24 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await page.screenshot({ path: shot("5-copied") });
 
   // 6. Bookmark this page.
+  const screen = (await page.evaluate(() => window.__readerTest?.relocate()))!;
   await page.getByTestId("bookmark-toggle").click();
   await expect(page.getByTestId("bookmark-toggle")).toHaveAttribute("aria-pressed", "true");
   await tab(page, "Bookmarks").click();
   await expect(page.getByTestId("bookmark-entry")).toHaveCount(1);
   await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
   await expect(page.getByTestId("bookmark-group")).toHaveCount(1);
-  await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveText([TITLE_PAGE_LABEL]);
+  // The bookmark is filed under the TOC entry that holds its first visible char. A jump to
+  // "Chapter I." shows the screen that contains the heading, which can start a little before it (on
+  // the title page), so the label depends on layout. Derive it, and check the offset is within one
+  // screen before the heading.
+  const saved = await savedBookmark(page);
+  const entry = [...saved.toc].reverse().find((e) => e.charOffset <= saved.charOffset)!;
+  await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveText([entry.label]);
+  const chapterI = saved.toc.find((e) => e.label === "Chapter I.")!;
+  expect(saved.charOffset).toBe(screen.charOffset);
+  expect(chapterI.charOffset - saved.charOffset).toBeGreaterThanOrEqual(0);
+  expect(chapterI.charOffset - saved.charOffset).toBeLessThan(screen.endCharOffset - screen.charOffset);
   await tabsSettled(page);
   await page.screenshot({ path: shot("6-bookmark") });
 
