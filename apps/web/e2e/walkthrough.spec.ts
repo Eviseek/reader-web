@@ -237,7 +237,9 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await page.screenshot({ path: shot("5-copied") });
 
   // 6. Bookmark this page.
-  const screen = (await page.evaluate(() => window.__readerTest?.relocate()))!;
+  // The test hook is compiled out of a production build, so there `screen` is undefined and the
+  // two checks that compare with it are skipped (the rest of the step still runs).
+  const screen = await page.evaluate(() => window.__readerTest?.relocate());
   await page.getByTestId("bookmark-toggle").click();
   await expect(page.getByTestId("bookmark-toggle")).toHaveAttribute("aria-pressed", "true");
   await tab(page, "Bookmarks").click();
@@ -258,9 +260,11 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   const entry = [...saved.toc].reverse().find((e) => e.charOffset <= saved.charOffset)!;
   await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveText([entry.label]);
   const chapterI = saved.toc.find((e) => e.label === "Chapter I.")!;
-  expect(saved.charOffset).toBe(screen.charOffset);
   expect(chapterI.charOffset - saved.charOffset).toBeGreaterThanOrEqual(0);
-  expect(chapterI.charOffset - saved.charOffset).toBeLessThan(screen.endCharOffset - screen.charOffset);
+  if (screen) {
+    expect(saved.charOffset).toBe(screen.charOffset);
+    expect(chapterI.charOffset - saved.charOffset).toBeLessThan(screen.endCharOffset - screen.charOffset);
+  }
   await tabsSettled(page);
   await page.screenshot({ path: shot("6-bookmark") });
 
