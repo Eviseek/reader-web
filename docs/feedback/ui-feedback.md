@@ -29,3 +29,25 @@ Collected after Phase 1 (PRs #1–#13). Items #1–#12 are done (PRs #14–#22; 
 
     These buttons live in the bottom bar, so they don't conflict with #1, which removes the large arrows beside the page.
 
+
+## Batch 3 (owner, 2026-12-18) — to do, not started
+
+13. **Taller reading area.** Use more of the screen height for the page. The text should run right up to the top and bottom bars, so the page visibly gets cut off where the bars are.
+14. **Bigger bookmark marker.** Make the on-page bookmark marker (#11) 1.5× its current size.
+15. **Page counting sometimes skips a page.** This is a bug. Open questions before debugging:
+    - Where does it skip: in the bottom-bar count, the hidden-mode `8/500`, or both?
+    - Does it happen in 1-page mode, 2-page mode, or both?
+    - Is it on arrow, Space or Page keys, or after a slider or sidebar jump?
+    - Does it happen at a particular place, such as a chapter start or a page with a heading or image?
+
+    **Repro (owner, 2026-12-20):** book `beta-mates_121074368.epub` (owner's local copy, not in the repo). The count goes from 360 to 362; 361 never shows.
+    - Page 360 ends with: "…I didn't rush it or do anything I knew drove him made, I just made love to him."
+    - Page 362 starts with: "\"Emitt.\" I call sliding back in as he gasps a little…"
+    - These two passages follow each other directly, so no text is skipped. Only the number jumps.
+    - Owner answers: both `x/x` counters skip; 1-page mode; turned with arrows and Space; window 1260×766. It skips every time at this spot. A page number can also repeat (362 shows twice).
+    - Code fact: the number is `pageOf` = `floor(firstVisibleChar / PAGE_SIZE) + 1`, where `PAGE_SIZE` is a fixed 1500 characters (`packages/shared`). A screen holds a varying number of characters, so a fixed-size count can skip or repeat. This is not yet confirmed for this spot: log `charOffset` on the 360 / 362 / 362 screens to check.
+    - Owner note: one of the 362 screens has a large chapter title, so it holds less text. That fits the repeat.
+    - The fix is a design choice between counting options; decide it before coding. The options are: rename the label, count real screen pages, or count real pages within the chapter.
+16. **Clearer chapter groups in the Bookmarks tab.** Give the chapter header (for example "Chapter I.") a different colour, and add a small divider between groups. Together these make it obvious which bookmarks belong to one chapter.
+17. **Copy and highlight as separate buttons.** Split the select-mode choice, today hidden in a dropdown list, into two buttons of their own in the top bar: one for copy and one for the marker (highlight).
+18. **Slide animation for the bars and the sidebar.** The top and bottom bars slide in and out smoothly when they show or hide, instead of only fading. The sidebar gets the same treatment. Respect `prefers-reduced-motion`.
