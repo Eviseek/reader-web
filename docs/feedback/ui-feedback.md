@@ -47,7 +47,12 @@ Collected after Phase 1 (PRs #1–#13). Items #1–#12 are done (PRs #14–#22; 
     - Owner answers: both `x/x` counters skip; 1-page mode; turned with arrows and Space; window 1260×766. It skips every time at this spot. A page number can also repeat (362 shows twice).
     - Code fact: the number is `pageOf` = `floor(firstVisibleChar / PAGE_SIZE) + 1`, where `PAGE_SIZE` is a fixed 1500 characters (`packages/shared`). A screen holds a varying number of characters, so a fixed-size count can skip or repeat. This is not yet confirmed for this spot: log `charOffset` on the 360 / 362 / 362 screens to check.
     - Owner note: one of the 362 screens has a large chapter title, so it holds less text. That fits the repeat.
-    - The fix is a design choice between counting options; decide it before coding. The options are: rename the label, count real screen pages, or count real pages within the chapter.
+    - **Decision (owner, 2026-12-20): bigger fixed blocks, sized to a real printed page.** A 200-page print book should show about 200 pages, not 500. Staying on the same number for a few turns is fine. Each place in the book keeps one number at any window size or font.
+    - For the plan:
+      - Pick the new `PAGE_SIZE` from print page sizes (a paperback page is roughly 1,800–2,400 characters). Check it against the fixture: Pride and Prejudice is about 300–400 pages in print and 489 at 1,500 today.
+      - Measure how many characters a screen holds at 1260×766 and at a large window, to see whether skips remain.
+      - Bump `PAGE_MAP_VERSION` so cached page maps rebuild.
+      - Check the "bookmarked on this page" window in `bookmarks.ts` and the CLAUDE.md fixture numbers (489 pages, page 20).
 16. **Clearer chapter groups in the Bookmarks tab.** Give the chapter header (for example "Chapter I.") a different colour, and add a small divider between groups. Together these make it obvious which bookmarks belong to one chapter.
 17. **Copy and highlight as separate buttons.** Split the select-mode choice, today hidden in a dropdown list, into two buttons of their own in the top bar: one for copy and one for the marker (highlight).
 18. **Slide animation for the bars and the sidebar.** The top and bottom bars slide in and out smoothly when they show or hide, instead of only fading. The sidebar gets the same treatment. Respect `prefers-reduced-motion`.
