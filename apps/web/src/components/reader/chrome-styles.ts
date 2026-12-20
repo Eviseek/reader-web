@@ -2,6 +2,15 @@
 export const FADE = "transition-opacity duration-200 motion-reduce:transition-none";
 
 /**
+ * The slide of the bars and the overlay sidebar (#18): they move out of view as they fade.
+ * Tailwind 4's `translate-*` sets the CSS `translate` property (not `transform`), so that is what
+ * the transition names. Instant with reduced motion. Its length is `CHROME_MOTION_MS`.
+ */
+export const SLIDE = "transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none";
+/** How long `FADE` and `SLIDE` take, for code that must wait them out (an exit before unmount). */
+export const CHROME_MOTION_MS = 200;
+
+/**
  * The overlay sidebar's backdrop tint. The bar zones sit above the backdrop (they must keep the
  * pointer), so they draw the same tint over themselves while it is up: one shared constant, so
  * the page and the bars can't drift into visible bands.

@@ -682,7 +682,10 @@ test.describe("auto-hide", () => {
       await expectBars(page, 1);
     });
 
-    /** The centre of an element (it can be at opacity 0). */
+    /**
+     * The centre of an element. Measure it while shown: hidden, the bars and the overlay sidebar
+     * slide out of view (#18), and the tap is meant for where the user saw the control.
+     */
     const centre = async (loc: Locator) => {
       const b = (await loc.boundingBox())!;
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -690,10 +693,10 @@ test.describe("auto-hide", () => {
 
     test("a tap on a hidden bar's button only brings the bars back; it doesn't press the button", async ({ page }) => {
       await openUnpinned(page);
+      const next = await centre(bottomBar(page).getByRole("button", { name: "Next page" }));
       await page.waitForTimeout(HIDE_WAIT);
       await expectBars(page, 0);
       const count = await pageCount(page).textContent();
-      const next = await centre(bottomBar(page).getByRole("button", { name: "Next page" }));
       await page.touchscreen.tap(next.x, next.y);
       await expectBars(page, 1);
       await page.waitForTimeout(1000);
@@ -706,11 +709,12 @@ test.describe("auto-hide", () => {
 
     test("a tap in the top zone over the faded sidebar doesn't press the sidebar's button", async ({ page }) => {
       await openUnpinned(page);
+      // The sidebar's "Hide sidebar" button sits inside the top zone's height. Hidden, the
+      // sidebar is out of the way, so the tap reaches the zone, and the reveal brings the button
+      // back under the finger before it lifts.
+      const hide = await centre(page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }));
       await page.waitForTimeout(HIDE_WAIT);
       await expectBars(page, 0);
-      // The sidebar's "Hide sidebar" button sits inside the top zone's height; faded, it lets
-      // the tap through to the zone, and the reveal makes it clickable before the finger lifts.
-      const hide = await centre(page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }));
       await page.touchscreen.tap(hide.x, hide.y);
       await expectBars(page, 1);
       await page.waitForTimeout(1000);
@@ -723,9 +727,9 @@ test.describe("auto-hide", () => {
       await page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }).click();
       await page.mouse.move(MIDDLE.x, MIDDLE.y);
       const url = page.url();
+      const link = await centre(topBar(page).getByRole("link", { name: "Library" }));
       await page.waitForTimeout(HIDE_WAIT);
       await expectBars(page, 0);
-      const link = await centre(topBar(page).getByRole("link", { name: "Library" }));
       await page.touchscreen.tap(link.x, link.y);
       await expectBars(page, 1);
       await page.waitForTimeout(1000);

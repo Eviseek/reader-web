@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
-import { BACKDROP_TINT, FADE } from "./chrome-styles";
+import { BACKDROP_TINT, FADE, SLIDE } from "./chrome-styles";
 import { useEngagement } from "./use-auto-hide";
 
 /** How long after a revealing tap lifts its click may still arrive. */
@@ -17,6 +17,10 @@ const TAP_CLICK_MS = 500;
  * the backdrop would take the pointer over a visible bar, and the bars would hide under it. While
  * that backdrop is up (`dimmed`), the zone draws the same tint over itself, so the whole view dims
  * evenly; the tint takes no pointer events.
+ *
+ * The bar slides out of the zone as it fades (#18): up for the top bar, down for the bottom one.
+ * `overflow-hidden` clips it to the zone, so a sliding bar never draws over the page text, which
+ * runs right up to the zone's edge. (Menus and tooltips are portaled, so the clip doesn't cut them.)
  *
  * `data-autohide` marks it for ReaderView, which moves stray mouse focus out when the bars hide.
  */
@@ -44,7 +48,7 @@ export function BarZone({
     <div
       data-testid={`bar-zone-${edge}`}
       data-autohide=""
-      className="relative z-35 h-12 shrink-0 bg-reading"
+      className="relative z-35 h-12 shrink-0 overflow-hidden bg-reading"
       onPointerEnter={(e) => {
         swallowTapClick(e, visible);
         engagement.onPointerEnter();
@@ -63,7 +67,12 @@ export function BarZone({
       <div aria-hidden className={`absolute inset-0 ${FADE} ${visible ? "opacity-0" : "opacity-100"}`}>
         {ambient}
       </div>
-      <div className={`absolute inset-0 ${FADE} ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}>{children}</div>
+      <div
+        data-testid={`bar-layer-${edge}`}
+        className={`absolute inset-0 ${SLIDE} ${visible ? "opacity-100" : `pointer-events-none opacity-0 ${edge === "top" ? "-translate-y-full" : "translate-y-full"}`}`}
+      >
+        {children}
+      </div>
       {/* Mounted with the backdrop and faded with it, so the two always match. */}
       {dimmed && (
         <div
