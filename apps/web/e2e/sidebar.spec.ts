@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { textContrast } from "./contrast";
+import { resolveColors, textContrast } from "./contrast";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
 import { ANY_COUNT, TRUTH_PAGE } from "./fixture-facts";
 
@@ -470,19 +470,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(pill(page)).toBeVisible();
     // `main` itself is transparent: the page surface is the `--reading` colour behind it. Resolve
     // both through a canvas so oklch and hex compare as the sRGB the user sees.
-    const [pillRgb, pageRgb] = await pill(page).evaluate((el) => {
-      const ctx = new OffscreenCanvas(1, 1).getContext("2d")!;
-      const rgb = (css: string) => {
-        ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = css;
-        ctx.fillRect(0, 0, 1, 1);
-        return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-      };
-      return [
-        rgb(getComputedStyle(el).backgroundColor),
-        rgb(getComputedStyle(document.documentElement).getPropertyValue("--reading").trim()),
-      ];
-    });
+    const { own: pillRgb, reading: pageRgb } = await resolveColors(pill(page));
     expect(pillRgb).not.toEqual(pageRgb);
     expect(await textContrast(pill(page), "own")).toBeGreaterThanOrEqual(4.5);
     // Look at it next to the light one.
