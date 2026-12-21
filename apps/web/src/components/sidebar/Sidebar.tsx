@@ -57,7 +57,7 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
       data-testid="sidebar"
       aria-label="Book sidebar"
       style={{ width: SIDEBAR_WIDTH }}
-      className={`flex h-full shrink-0 flex-col border-r border-border/60 bg-card text-card-foreground dark:bg-neutral-800 ${
+      className={`flex h-full shrink-0 flex-col border-r border-border/60 bg-sidebar text-sidebar-foreground ${
         overlay ? "fixed inset-y-0 left-0 z-40 max-w-[85vw] shadow-xl" : "relative"
       }`}
     >

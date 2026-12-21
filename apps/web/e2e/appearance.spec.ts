@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { readerGoTo } from "./reader-hook";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
@@ -98,6 +99,55 @@ test("Literata applies inside the book and survives a reload", async ({ page }) 
   await expect.poll(() => bookStyle(page, "p", "fontFamily")).toContain("Literata");
   await page.getByRole("button", { name: "Appearance" }).click();
   await expect(page.getByRole("menuitemradio", { name: "Literata", exact: true })).toHaveAttribute("aria-checked", "true");
+});
+
+test("dark reading view has one colour and no near-black", async ({ page }) => {
+  // Pinned sidebar open, so the sidebar's colour can be read too (openBook keeps a saved setting).
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: true }, version: 0 })));
+  await openBook(page);
+  const bg = (testIdOrTag: string) =>
+    page.locator(testIdOrTag).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  const readerRoot = '[data-testid="book-area"] >> xpath=ancestor::div[contains(@class,"h-dvh")][1]';
+
+  await expect(page.getByTestId("sidebar")).toBeVisible();
+  for (const [theme, reading, side] of [
+    ["Dark", "rgb(31, 31, 31)", "rgb(38, 38, 38)"],
+    ["Light", "rgb(251, 248, 243)", null],
+  ] as const) {
+    await choose(page, theme);
+    await expect.poll(() => bg(readerRoot)).toBe(reading);
+    expect(await bg("header")).toBe(reading);
+    expect(await bg('[data-testid="reader-footer"]')).toBe(reading);
+    if (side) expect(await bg('[data-testid="sidebar"]')).toBe(side);
+  }
+
+  // A focused dropdown item must stand out from the menu itself (keyboard highlight).
+  await choose(page, "Dark");
+  await page.getByRole("button", { name: "Appearance" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  const focused = menu.locator("[data-highlighted]").first();
+  await expect(focused).toBeVisible();
+  const [itemBg, menuBg] = await Promise.all([
+    focused.evaluate((el) => getComputedStyle(el).backgroundColor),
+    menu.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ]);
+  expect(itemBg).not.toBe(menuBg);
+  await page.keyboard.press("Escape");
+});
+
+test("screenshot: dark reading view, pinned sidebar, page 20", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: true }, version: 0 })));
+  await openBook(page);
+  await choose(page, "Dark");
+  await readerGoTo(page, { charOffset: 29959 });
+  await expect(page.getByTestId("reader-footer")).toContainText("p. 20 of 489");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: shot("ui-02-dark.png") });
 });
 
 test("System follows the OS color scheme", async ({ page }) => {

@@ -6,6 +6,7 @@
 
 @theme inline {
   --color-background: var(--background);
+  --color-reading: var(--reading);
   --color-foreground: var(--foreground);
   --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -51,6 +52,8 @@
 :root {
   /* Warm paper, light theme (dark/system themes come in a later task). */
   --background: oklch(0.962 0.018 85);
+  /* Reading view: must equal THEME_COLORS (foliate/styles.ts); styles.test.ts checks it. */
+  --reading: #fbf8f3;
   --foreground: oklch(0.26 0.025 60);
   --card: oklch(0.975 0.014 85);
   --card-foreground: oklch(0.26 0.025 60);
@@ -85,19 +88,20 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  --background: #1f1f1f;
+  --reading: #1f1f1f;
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: #262626;
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: #262626;
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
+  --secondary: #333333;
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
+  --muted: #333333;
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --accent: #333333;
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
@@ -108,11 +112,11 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
+  --sidebar: #262626;
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent: #333333;
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);

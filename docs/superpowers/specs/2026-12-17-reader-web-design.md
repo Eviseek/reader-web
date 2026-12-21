@@ -81,7 +81,7 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
     - The browser's selection clears after the action. ⌘C still works in either mode.
     - The mode is remembered, like the other reader settings. The default is **Highlight**.
   - **Bookmark button** in the toolbar toggles a bookmark on the current page.
-  - **Dark mode:** a theme choice of **Light** (warm paper), **Dark** or **System** (follows the OS, the default). It applies to the whole app *and* to the book's pages. Highlight colors are tuned per theme so yellow stays readable on dark.
+  - **Dark mode:** a theme choice of **Light** (warm paper, `#fbf8f3`), **Dark** (reading view `#1f1f1f`, sidebar and cards `#262626`; nothing near-black) or **System** (follows the OS, the default). It applies to the whole app *and* to the book's pages. Highlight colors are tuned per theme so yellow stays readable on dark.
   - **Font choice:** a short, curated list:
     - **Publisher default** (the book's own CSS)
     - **Literata** (serif, designed for e-reading)
