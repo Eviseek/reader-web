@@ -16,6 +16,12 @@ Personal EPUB reader web app. pnpm monorepo: `apps/web` (Next.js, App Router, Ta
 - Ask the owner before commits unless already approved.
 - The owner is a junior iOS dev: explain why in summaries, and compare alternatives.
 
+## foliate-js
+- Git submodule at `apps/web/vendor/foliate-js`, pinned to `78914aef4466eb960965702401634c2cb348e9b1` (main, 2026-05-01). After cloning: `git submodule update --init`.
+- Plain JS, no types: our hand-written types are in `src/lib/reader/foliate/foliate-types.ts`. Update them when bumping the pin.
+- `vendor/` is excluded from ESLint and tsc.
+- Ranges from the book iframe belong to another realm: never use `instanceof Range`/`Element` on them.
+
 ## Conventions
 - IDs: `crypto.randomUUID()`, generated on the client.
 - Deletes are soft (`deletedAt` ISO string); list queries filter them out.
