@@ -169,6 +169,101 @@ test("Escape closes an overlay sidebar", async ({ page }) => {
   await expect(sidebar(page)).toBeHidden();
 });
 
+test.describe("slide (#18)", () => {
+  /** Past the 3000 ms auto-hide delay plus the 200 ms slide (as in reader.spec's auto-hide). */
+  const HIDE_WAIT = 3500;
+  const MIDDLE = { x: 800, y: 360 };
+  const pinButton = (page: Page) => sidebar(page).getByRole("button", { name: "Pin sidebar" });
+  const barLayer = (page: Page, edge: "top" | "bottom") => page.getByTestId(`bar-layer-${edge}`);
+  const css = (loc: ReturnType<typeof sidebar>, prop: string) =>
+    loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+
+  /** Opens the book and unpins the sidebar: an overlay sidebar, with the mouse still on the pin button. */
+  async function openOverlay(page: Page) {
+    await openPride(page);
+    await pinButton(page).click();
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+  }
+
+  test("bars slide out", async ({ page }) => {
+    await openOverlay(page);
+    await page.mouse.move(MIDDLE.x, MIDDLE.y);
+    const zones = { top: (await page.getByTestId("bar-zone-top").boundingBox())!, bottom: (await page.getByTestId("bar-zone-bottom").boundingBox())! };
+    await page.waitForTimeout(HIDE_WAIT);
+    // Chromium reports the computed `translate` of -translate-y-full as "0px -100%", so check where
+    // the layer ended up: moved by its whole 48 px height, out of its zone (up for top, down for bottom).
+    for (const edge of ["top", "bottom"] as const) {
+      const layer = barLayer(page, edge);
+      const box = (await layer.boundingBox())!;
+      const zone = zones[edge];
+      expect(box.height).toBe(48);
+      expect(box.y - zone.y, edge).toBe(edge === "top" ? -48 : 48);
+      expect(await css(layer, "transition-property")).toContain("translate");
+      expect(await css(layer, "transition-duration")).toContain("0.2s");
+    }
+  });
+
+  test("overlay sidebar slides out and unmounts", async ({ page }) => {
+    await openOverlay(page);
+    await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
+    // At once: still there, but inert while it slides away.
+    expect(await sidebar(page).evaluate((el) => el.hasAttribute("inert"))).toBe(true);
+    await expect(sidebar(page)).toHaveCount(0, { timeout: 1000 });
+  });
+
+  test("reopen during exit", async ({ page }) => {
+    await openOverlay(page);
+    // Close, then reopen 30 ms later, while the panel is still sliding out.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+          setTimeout(() => {
+            document.querySelector<HTMLButtonElement>('button[aria-label="Toggle sidebar"]')!.click();
+            resolve();
+          }, 30);
+        }),
+    );
+    await page.waitForTimeout(500);
+    await expect(sidebar(page)).toBeAttached();
+    await expect(sidebar(page)).toBeVisible();
+    await expect(sidebar(page)).not.toHaveAttribute("inert");
+    // Visible to the eye too: fully opaque and back in place, not parked off-screen.
+    expect(await css(sidebar(page), "opacity")).toBe("1");
+    expect((await sidebar(page).boundingBox())!.x).toBe(0);
+  });
+
+  test("focus leaves a closing sidebar", async ({ page }) => {
+    await openOverlay(page);
+    await page.keyboard.press("Tab"); // from the clicked pin button to the next control in the panel
+    expect(await sidebar(page).evaluate((el) => el.contains(document.activeElement) && document.activeElement !== el)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("book-area")).toBeFocused();
+    const from = await currentPage(page);
+    await expect(async () => {
+      await page.keyboard.press("Space");
+      expect(await currentPage(page)).toBeGreaterThan(from);
+    }).toPass({ intervals: [250], timeout: 15_000 });
+  });
+
+  test("reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openOverlay(page);
+    // Tailwind's transition-none clears transition-property only, so no transition runs at all.
+    expect(await css(barLayer(page, "top"), "transition-property")).toBe("none");
+    expect(await css(sidebar(page), "transition-property")).toBe("none");
+    const gone = await page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+          requestAnimationFrame(() => resolve(!document.querySelector("[data-testid=sidebar]")));
+        }),
+    );
+    expect(gone).toBe(true);
+  });
+});
+
 test("unpinned, the sidebar overlays the page and closes after a jump", async ({ page }) => {
   await openPride(page);
   // In a two-page spread the chapter heading can sit on the right page, and the footer

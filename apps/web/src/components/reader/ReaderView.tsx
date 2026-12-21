@@ -21,6 +21,8 @@ import { PageBookmarkMarker } from "./PageBookmarkMarker";
 import { ReaderContext, type ReaderContextValue } from "./reader-context";
 import { TopBar } from "./TopBar";
 import { useAutoHide } from "./use-auto-hide";
+import { usePresence } from "./use-presence";
+import { CHROME_MOTION_MS } from "./chrome-styles";
 
 /** Two pages only when the reading area is at least this wide (global constraints). */
 export const TWO_PAGE_MIN_WIDTH = 900;
@@ -187,6 +189,9 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     () => (narrow ? setNarrowOpen(false) : setSettings({ sidebarOpen: false })),
     [narrow, setSettings],
   );
+  // #18: an overlay sidebar stays mounted while it slides out. Gated on settingsReady, or a
+  // sidebar saved as closed would "leave" (slide out) when the saved settings arrive.
+  const sidebarPresence = usePresence(settingsReady && sidebarShown, CHROME_MOTION_MS);
   // "system" is resolved to light/dark by next-themes; undefined until it has read the page.
   const { resolvedTheme } = useTheme();
   const bookRef = useRef<HTMLDivElement>(null);
@@ -397,8 +402,12 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   return (
     <ReaderContext.Provider value={value}>
       <div className="flex h-dvh bg-reading">
-        {/* Not before the saved settings are read, or a hidden sidebar would flash open. */}
-        {settingsReady && sidebarShown && <Sidebar overlay={sidebarOverlay} />}
+        {/* Not before the saved settings are read, or a hidden sidebar would flash open. An overlay
+            sidebar slides in and out (#18); a pinned one appears and goes at once, because animating
+            the width it takes from the book would re-paginate the book on every frame. */}
+        {sidebarOverlay
+          ? sidebarPresence.mounted && <Sidebar overlay leaving={sidebarPresence.leaving} />
+          : settingsReady && sidebarShown && <Sidebar overlay={false} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
           <main className="relative min-h-0 flex-1">
