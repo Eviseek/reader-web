@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { absoluteOffset, pageOf, sectionIndexOf, totalPages } from "./pages";
+import type { PageMap } from "./types";
+
+const map: PageMap = {
+  version: 1,
+  pageSize: 1500,
+  totalChars: 6000,
+  sections: [
+    { href: "a.xhtml", charCount: 2000, firstChar: 0 },
+    { href: "b.xhtml", charCount: 4000, firstChar: 2000 },
+  ],
+  toc: [],
+};
+
+describe("pageOf", () => {
+  it("maps offsets to 1-based pages", () => {
+    expect(pageOf(map, 0)).toBe(1);
+    expect(pageOf(map, 1499)).toBe(1);
+    expect(pageOf(map, 1500)).toBe(2);
+    expect(pageOf(map, 5999)).toBe(4);
+  });
+  it("clamps to the last page", () => {
+    expect(pageOf(map, 99999)).toBe(4);
+  });
+});
+
+describe("totalPages", () => {
+  it("counts pages", () => {
+    expect(totalPages(map)).toBe(4);
+  });
+  it("empty book still has page 1", () => {
+    expect(totalPages({ ...map, totalChars: 0 })).toBe(1);
+  });
+});
+
+describe("absoluteOffset", () => {
+  it("adds the section start", () => {
+    expect(absoluteOffset(map, "b.xhtml", 10)).toBe(2010);
+  });
+  it("ignores the fragment", () => {
+    expect(absoluteOffset(map, "b.xhtml#ch2", 10)).toBe(2010);
+  });
+  it("throws on unknown href", () => {
+    expect(() => absoluteOffset(map, "zzz.xhtml", 0)).toThrow();
+  });
+});
+
+describe("sectionIndexOf", () => {
+  it("finds a href", () => {
+    expect(sectionIndexOf(map, "b.xhtml")).toBe(1);
+  });
+  it("ignores the fragment", () => {
+    expect(sectionIndexOf(map, "a.xhtml#top")).toBe(0);
+  });
+  it("returns -1 when missing", () => {
+    expect(sectionIndexOf(map, "zzz.xhtml")).toBe(-1);
+  });
+});
