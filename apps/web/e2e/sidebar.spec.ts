@@ -302,6 +302,29 @@ test.describe("slide (#18)", () => {
     );
     expect(gone).toBe(true);
   });
+
+  for (const how of ["Enter on Hide sidebar", "Escape"] as const) {
+    test(`reduced motion: closing with ${how} puts focus on the book`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 1260, height: 766 });
+      await openOverlay(page);
+      if (how === "Escape") {
+        await page.keyboard.press("Tab");
+      } else {
+        await page.getByRole("button", { name: "Hide sidebar" }).focus();
+      }
+      expect(await sidebar(page).evaluate((el) => el.contains(document.activeElement) && document.activeElement !== el)).toBe(true);
+      await page.keyboard.press(how === "Escape" ? "Escape" : "Enter");
+      await expect(sidebar(page)).toHaveCount(0);
+      console.log("activeElement after close:", await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+      await expect(page.getByTestId("book-area")).toBeFocused();
+      const from = await currentPage(page);
+      await expect(async () => {
+        await page.keyboard.press("Space");
+        expect(await currentPage(page)).toBeGreaterThan(from);
+      }).toPass({ intervals: [250], timeout: 15_000 });
+    });
+  }
 });
 
 test("unpinned, the sidebar overlays the page and closes after a jump", async ({ page }) => {
