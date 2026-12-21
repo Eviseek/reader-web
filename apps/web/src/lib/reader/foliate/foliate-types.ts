@@ -50,6 +50,8 @@ export interface FoliateBook {
 export interface FoliateOverlayer {
   add(key: string, range: Range, draw: DrawFn, options?: Record<string, unknown>): void;
   remove(key: string): void;
+  /** The key and range drawn under a point in the section document's coordinates, or []. */
+  hitTest(p: { x: number; y: number }): [string, Range] | [];
 }
 
 export type DrawFn = (rects: DOMRectList, options?: Record<string, unknown>) => SVGElement;

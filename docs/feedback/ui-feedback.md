@@ -77,4 +77,5 @@ Mobile = viewport below 768 px (the app's existing "narrow" breakpoint). Desktop
     - **Turning pages:** tap the **left** side of the page to go back, the **right** side to go forward, or **swipe**.
     - **Hiding both bars:** tap the **middle** of the page while the bars are shown, or tap the **✕** at the right of the top bar.
     - **Showing both bars:** tap the **middle** of the page, or tap the empty space at the **top** where the top bar usually is. The space at the bottom does **not** bring them back.
+    - **Done (`ui/20-mobile-taps`).**
 23. **Mobile, bars hidden: only three things on screen.** The chapter title in the **top-left** corner, in a smaller font. The book text. The page count `x/x` in the **bottom-right** corner, also smaller. Both keep today's grey (owner, 2026-12-21: no extra fading, it's grey already). **Done (`ui/18-mobile-bars`).**

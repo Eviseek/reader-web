@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import type { Book, Locator, ReadingProgress } from "@reader/shared";
 import { createReader, type Appearance, type Reader, type RelocateEvent } from "@/lib/reader/reader";
 import { pageTurnFor } from "@/lib/reader/page-keys";
+import { tapAction } from "@/lib/reader/tap-zones";
 import { importErrorMessage } from "@/lib/reader/import-messages";
 import { useBookmarks } from "@/lib/reader/use-bookmarks";
 import { useHighlights } from "@/lib/reader/use-highlights";
@@ -371,8 +372,9 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   }, [next, prev]);
 
   // #8: the bars (and an overlay sidebar) hide 3 s after the pointer leaves them, unless pinned.
-  // Only the bar zones poke it; page-turn keys and the pointer over the page don't.
-  const chrome = useAutoHide(!sidebarPinned);
+  // Only the bar zones poke it; page-turn keys and the pointer over the page don't. Never on a
+  // phone (owner decision 0): there the bars change only through taps (below) and ✕.
+  const chrome = useAutoHide(!sidebarPinned && !narrow);
   // An open panel goes with the bars when they hide (the ✕), and doesn't come back with them.
   if (!chrome.visible && mobilePanel !== null) setMobilePanel(null);
   // Review Focus 1: the phone's ✕ hides the bars even while auto-hide is off (sidebar pinned),
@@ -385,6 +387,24 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     lastNarrow.current = narrow;
     poke();
   }, [narrow, poke]);
+
+  // #22, phone only: a tap on the left 30 % of the page goes back, on the right 30 % forward
+  // (through reader.prev/next, which serialize turns), and in the middle toggles the bars. An
+  // open panel closes with the bars (as the check after useAutoHide would do anyway). Desktop
+  // ignores taps: a click in the book there does nothing, as before.
+  const { toggle: toggleChrome } = chrome;
+  useEffect(() => {
+    if (!reader || !narrow) return;
+    return reader.on("tap", (e) => {
+      const action = tapAction(e.x);
+      if (action === "prev") prev();
+      else if (action === "next") next();
+      else {
+        setMobilePanel(null);
+        toggleChrome();
+      }
+    });
+  }, [reader, narrow, prev, next, toggleChrome]);
 
   // When the chrome hides, a mouse-clicked button in a bar or the overlay sidebar still has
   // focus (Chrome and Firefox keep it), and Space would press that invisible button again.

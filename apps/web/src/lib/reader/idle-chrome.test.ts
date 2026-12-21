@@ -129,6 +129,35 @@ describe("IdleChrome", () => {
     expect(onChange).toHaveBeenCalledTimes(4);
   });
 
+  it("toggle() hides shown chrome and shows hidden chrome (a middle tap on a phone, #22)", () => {
+    const { chrome, onChange } = make(); // disabled, as on a phone
+    chrome.toggle();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+    chrome.toggle();
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    // Disabled: no timer, so it stays shown.
+    vi.advanceTimersByTime(60_000);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("toggle() hides even while a hold is on (a middle tap with a panel open)", () => {
+    const { chrome, onChange } = make();
+    chrome.hold("panel:progress", true);
+    chrome.toggle();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("show() shows at once, and while enabled the delay hides it again", () => {
+    const { chrome, onChange } = make();
+    chrome.setEnabled(true);
+    chrome.hideNow();
+    chrome.show();
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    vi.advanceTimersByTime(3000);
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(onChange).toHaveBeenCalledTimes(3);
+  });
+
   it("dispose() clears the timer: no calls after it", () => {
     const { chrome, onChange } = make();
     chrome.setEnabled(true);

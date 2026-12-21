@@ -119,6 +119,8 @@ export function MobileBottomBar({
         onActivity={chrome.poke}
         onHold={(on) => chrome.hold("zone-bottom", on)}
         ambient={<AmbientPage count={relocate ? `${slider.shown}/${slider.total}` : null} variant="mobile" />}
+        // #22: only a middle tap or the top zone brings the bars back on a phone, not the bottom.
+        revealOnTap={false}
       >
         <footer data-testid="bottom-bar" className="grid h-12 grid-cols-4 items-center justify-items-center bg-reading px-1">
           <Button
