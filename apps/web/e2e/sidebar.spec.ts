@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
+import { ANY_COUNT, TRUTH_PAGE } from "./fixture-facts";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
@@ -15,7 +16,7 @@ async function openFixture(page: Page, name: string, count: RegExp) {
   await expect(page).toHaveURL(/\/read\//);
   await expect(pageCount(page)).toHaveText(count, { timeout: 15_000 });
 }
-const openPride = (page: Page) => openFixture(page, "pride-and-prejudice.epub", /^\d+\/489$/);
+const openPride = (page: Page) => openFixture(page, "pride-and-prejudice.epub", ANY_COUNT);
 
 /** foliate's paginator attribute: how many columns (pages) the book is laid out in. */
 const columnCount = (page: Page) =>
@@ -77,8 +78,8 @@ test("the chapter list shows pages and a Current position row that follows jumps
   await openPride(page);
   const first = chapter(page, "Chapter I.");
   await expect(first).toBeVisible();
-  // Page numbers are right-aligned numerals: "Chapter I." is on virtual page 20.
-  await expect(first.getByTestId("toc-page")).toHaveText("20");
+  // Page numbers are right-aligned numerals: "Chapter I." is on virtual page 15.
+  await expect(first.getByTestId("toc-page")).toHaveText(String(TRUTH_PAGE));
   await expect(page.getByTestId("current-position")).toBeVisible();
 
   await chapter(page, "CHAPTER III").click();
@@ -190,7 +191,7 @@ test("hiding the sidebar is remembered after a reload", async ({ page }) => {
   await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
   await expect(sidebar(page)).toBeHidden();
   await page.reload();
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await expect(sidebar(page)).toBeHidden();
 });
 
@@ -257,14 +258,14 @@ test("screenshot: chapters in dark", async ({ page }) => {
 // "Go back" pill (#6). One page, so the footer follows the chapter we jump to.
 const pill = (page: Page) => page.getByTestId("go-back-pill");
 
-/** Reads a page >= 20 by jumping to chapter I first; returns the page shown once it settles. */
-async function readingAtPageAbove20(page: Page): Promise<number> {
+/** Reads a page past the "Chapter I." page by jumping to chapter I first; returns the page shown once it settles. */
+async function readingPastChapterI(page: Page): Promise<number> {
   await onePageLayout(page);
   await openPride(page);
   await chapter(page, "Chapter I.").click();
   await expect(chapterLabel(page)).toContainText("Chapter I.", { timeout: 15_000 });
   await page.keyboard.press("Space");
-  await expect.poll(() => currentPage(page)).toBeGreaterThan(20);
+  await expect.poll(() => currentPage(page)).toBeGreaterThan(TRUTH_PAGE);
   await settledFooter(page);
   await pill(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(pill(page)).toBeHidden();
@@ -272,7 +273,7 @@ async function readingAtPageAbove20(page: Page): Promise<number> {
 }
 
 test("go back returns to the reading place", async ({ page }) => {
-  const start = await readingAtPageAbove20(page);
+  const start = await readingPastChapterI(page);
   await chapter(page, "CHAPTER III").click();
   await expect(pill(page)).toBeVisible();
   await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
@@ -282,7 +283,7 @@ test("go back returns to the reading place", async ({ page }) => {
 });
 
 test("two jumps go back to the first place", async ({ page }) => {
-  const start = await readingAtPageAbove20(page);
+  const start = await readingPastChapterI(page);
   await chapter(page, "CHAPTER III").click();
   await expect(pill(page)).toBeVisible();
   await expect(chapterLabel(page)).toContainText("CHAPTER III", { timeout: 15_000 });
@@ -308,7 +309,7 @@ test("pill disappears after 5 s and on the dismiss button", async ({ page }) => 
 });
 
 test("dismissing the pill from the keyboard leaves focus on the book, not on <body>", async ({ page }) => {
-  await readingAtPageAbove20(page);
+  await readingPastChapterI(page);
   await chapter(page, "CHAPTER III").click();
   await expect(pill(page)).toBeVisible();
   await pill(page).getByRole("button", { name: "Dismiss" }).focus();
@@ -318,7 +319,7 @@ test("dismissing the pill from the keyboard leaves focus on the book, not on <bo
 });
 
 test("a slider jump also offers Go back", async ({ page }) => {
-  const start = await readingAtPageAbove20(page);
+  const start = await readingPastChapterI(page);
   const box = (await page.getByTestId("page-slider").boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
   await expect(pill(page)).toBeVisible({ timeout: 15_000 });
@@ -329,7 +330,7 @@ test("a slider jump also offers Go back", async ({ page }) => {
 });
 
 test("Go back does not offer another Go back", async ({ page }) => {
-  await readingAtPageAbove20(page);
+  await readingPastChapterI(page);
   await chapter(page, "CHAPTER III").click();
   await pill(page).getByRole("button", { name: "Go back" }).click();
   await expect(pill(page)).toBeHidden();

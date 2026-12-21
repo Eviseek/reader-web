@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Book, Bookmark, Highlight } from "@reader/shared";
+import { PAGE_MAP_VERSION, PAGE_SIZE, type Book, type Bookmark, type Highlight } from "@reader/shared";
 import { DuplicateBookError, StorageQuotaError, StorageUnavailableError } from "./library-store";
 import { createLocalStore } from "./local-store";
 
@@ -110,6 +110,38 @@ describe("local store", () => {
     await s.deleteBook("a");
     await s.putBook(book("c", "h1"), blob("y"));
     expect((await s.listBooks()).map((b) => b.id)).toEqual(["c"]);
+  });
+
+  it("upgrades page maps saved by schema v2", async () => {
+    const name = `test-v2-${Math.random()}`;
+    const old = new Dexie(name);
+    old.version(1).stores({
+      books: "id, &fileHash",
+      files: "bookId",
+      covers: "bookId",
+      progress: "bookId",
+      bookmarks: "id, bookId",
+      highlights: "id, bookId",
+    });
+    old.version(2).stores({ books: "id, fileHash" });
+    const sections = [{ href: "a.xhtml", charCount: 6000, firstChar: 0 }];
+    const saved = { ...book("a", "h1"), pageMap: { version: 1, pageSize: 1500, totalChars: 6000, sections, toc: [] } };
+    const progress = { bookId: "a", locator: { href: "a.xhtml", progression: 0.5 }, charOffset: 3000, updatedAt: "2026-01-01T00:00:00.000Z" };
+    await old.table("books").put(saved);
+    await old.table("progress").put(progress);
+    await old.table("bookmarks").put(bm("m1", "a", 2999));
+    await old.table("highlights").put(hl("h1", "a", 10));
+    old.close();
+
+    const s = createLocalStore(name);
+    const got = await s.getBook("a");
+    expect(got?.pageMap.pageSize).toBe(PAGE_SIZE);
+    expect(got?.pageMap.version).toBe(PAGE_MAP_VERSION);
+    expect(got?.pageMap.sections).toEqual(sections);
+    expect(got?.pageMap.totalChars).toBe(6000);
+    expect(await s.getProgress("a")).toEqual(progress);
+    expect(await s.listBookmarks("a")).toEqual([bm("m1", "a", 2999)]);
+    expect(await s.listHighlights("a")).toEqual([hl("h1", "a", 10)]);
   });
 
   it("deleteBook hides book, bookmarks, highlights and drops the file", async () => {

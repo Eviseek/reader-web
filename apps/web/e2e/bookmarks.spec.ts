@@ -1,13 +1,14 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { currentPage, pageCount } from "./footer";
+import { ANY_COUNT, TOTAL_PAGES, TRUTH_OFFSET, TRUTH_PAGE } from "./fixture-facts";
 import { readerGoTo } from "./reader-hook";
 
-// Offset 29959 is virtual page 20 ("Chapter I." page; fixture facts). It is only 41 chars before
-// page 21, which makes it a good page for checking that a jump lands on the bookmarked page.
-const OFFSET = 29959;
-const PAGE = "p. 20";
-const COUNT = "20/489";
+// Offset 29959 is virtual page 15 ("Chapter I." page; fixture facts). It is only 41 chars before
+// page 16 (30000 = 15 x 2000), which makes it a good page for checking that a jump lands on the bookmarked page.
+const OFFSET = TRUTH_OFFSET;
+const PAGE = `p. ${TRUTH_PAGE}`;
+const COUNT = `${TRUTH_PAGE}/${TOTAL_PAGES}`;
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
 const sidebar = (page: Page) => page.getByTestId("sidebar");
@@ -20,7 +21,7 @@ async function openBook(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await readerGoTo(page, { charOffset: OFFSET });
   await expect(pageCount(page)).toHaveText(COUNT, { timeout: 15_000 });
 }
@@ -88,21 +89,21 @@ for (const [layout, width] of [
   ["2 pages", 1800],
 ] as const) {
   // A page reached with the arrow keys can start a few chars off the one reached with goTo, so
-  // the round trip is checked on this path too. With two pages an arrow may skip p. 20: the page
-  // the arrows land on (first one at or after p. 20) is the one that must round-trip.
+  // the round trip is checked on this path too. With two pages an arrow may skip the bookmarked page: the page
+  // the arrows land on (first one at or after it) is the one that must round-trip.
   test(`${layout}: a bookmark on a page reached with the arrow keys round-trips`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await openBook(page);
     await readerGoTo(page, { charOffset: 25000 });
-    await expect(pageCount(page)).toHaveText(/^(1[0-9])\/489$/, { timeout: 15_000 });
+    await expect(pageCount(page)).toHaveText(new RegExp(`^1\\d/${TOTAL_PAGES}$`), { timeout: 15_000 });
     await page.waitForTimeout(700);
-        for (let i = 0; i < 20 && (await currentPage(page)) < 20; i++) {
+        for (let i = 0; i < 20 && (await currentPage(page)) < TRUTH_PAGE; i++) {
       await page.keyboard.press("ArrowRight");
       await page.waitForTimeout(700); // let the page turn finish, so the footer is settled
     }
     const landed = await currentPage(page);
-    expect(landed).toBeGreaterThanOrEqual(20);
-    test.info().annotations.push({ type: "arrow-reached page", description: `${landed}/489` });
+    expect(landed).toBeGreaterThanOrEqual(TRUTH_PAGE);
+    test.info().annotations.push({ type: "arrow-reached page", description: `${landed}/${TOTAL_PAGES}` });
 
     await openTab(page);
     await toggle(page).click();
@@ -112,7 +113,7 @@ for (const [layout, width] of [
 
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
     await entries(page).first().getByRole("button").first().click();
-    await expect(pageCount(page)).toHaveText(`${landed}/489`);
+    await expect(pageCount(page)).toHaveText(`${landed}/${TOTAL_PAGES}`);
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
   });
 }
@@ -125,7 +126,7 @@ test("a bookmark survives a reload, and x removes it", async ({ page }) => {
 
   await page.waitForTimeout(800); // the position is saved 500 ms after the last page turn
   await page.reload();
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await openTab(page);
   await expect(entries(page)).toHaveCount(1);
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
@@ -312,7 +313,7 @@ test("grouped by chapter", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 720 });
   await openBook(page);
   await openTab(page);
-  await toggle(page).click(); // p. 20, "Chapter I."
+  await toggle(page).click(); // "Chapter I."
   await expect(entries(page)).toHaveCount(1);
 
   // Chapter 3's TOC entry is further on; jump into it and bookmark that page too.

@@ -84,5 +84,5 @@ export type ReaderSettings = {
   sidebarPinned: boolean;
 };
 
-export const PAGE_SIZE = 1500;
-export const PAGE_MAP_VERSION = 1;
+export const PAGE_SIZE = 2000;
+export const PAGE_MAP_VERSION = 2;

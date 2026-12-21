@@ -101,7 +101,7 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
   - **Bookmark page button** sits right next to the select-mode button. It toggles a bookmark on the current page, shown as an outline icon when there's no bookmark and filled when the page is bookmarked. A red bookmark marker hangs from the top-right corner of the book area while the page is bookmarked; clicking it removes the bookmark. Bookmarks are added with this button, and removed with the button, the marker or the sidebar ×.
   - Footer (bottom bar), one row: `‹ │ 9/241 · Chapter 1 │ page slider │ ›`, using **virtual pages** (see below). The slider previews the page while dragging and jumps by `{ charOffset }` on release.
   - **Page numbers are virtual pages** (owner's choice):
-    - When a book is imported, its text is split into fixed pages of about **1,500 characters**. That's the same idea as Kindle "locations" and Adobe page numbers.
+    - When a book is imported, its text is split into fixed pages of about **2,000 characters**, like a printed page. That's the same idea as Kindle "locations" and Adobe page numbers.
     - Page numbers **never change** with font, text size, window size or 1/2-page mode, and they match across devices.
     - The chapter list, highlights, bookmarks, search results and footer all use them.
     - Accepted tradeoff: one arrow press doesn't always move exactly +1 virtual page.
@@ -162,7 +162,7 @@ Defined once in `packages/shared` as TypeScript types, mirrored by the Prisma sc
 - **`Book`:** `id`, `title`, `author`, `language?`, `format: "epub"`, `fileHash` (SHA-256 of the file, so the same book matches across devices), `fileKey` (where the file is stored), `coverKey?`, `createdAt`, `updatedAt`, `deletedAt?`
 - **`Book.pageMap`:** computed once at import.
   - For each spine item (chapter file): `href`, `charCount`, `firstPage`.
-  - The virtual page of any `Locator` = `firstPage(href) + floor(progression × charCount / 1500)`.
+  - The virtual page of any `Locator` = `firstPage(href) + floor(progression × charCount / 2000)`.
   - It's computed on each device from the same file, so it's deterministic and doesn't need syncing. Bump a `pageMapVersion` if the algorithm ever changes.
 - **`ReadingProgress`:** `bookId`, `locator`, `totalProgression` (0–1), `updatedAt`. One per book per user.
 - **`Bookmark`:** `id`, `bookId`, `locator`, `label?` (defaults to the chapter title + a text snippet), timestamps, `deletedAt?`
@@ -277,7 +277,7 @@ Positions are **never** stored as page numbers for EPUB, because page numbers ch
 - MinIO for local file storage.
 - Themes are Light, Dark and System (System is the default). There's no sepia. The 5 fonts listed in §3, self-hosted from `apps/web/public/fonts` (woff2 copied from `@fontsource/*` by `scripts/copy-fonts.mjs`, latin subset) instead of through `next/font`, because the book's iframe needs plain font URLs and `next/font` doesn't expose them. The UI font is the same self-hosted Inter (mono is a system stack), so nothing is fetched from Google at runtime or at build time. Font and theme live in an **Aa** menu so the toolbar stays clean.
 - Phase 1 runs locally (`pnpm dev`). The first public deployment happens at the end of Phase 2, and it should **fit in free tiers**.
-- Virtual page size is 1,500 characters of visible text (whitespace collapsed).
+- Virtual page size is 2,000 characters of visible text (whitespace collapsed).
 - Two additions to §6: `Highlight.span`, `Bookmark.charOffset` and `ReadingProgress.charOffset` hold absolute character offsets (needed for overlap math and page numbers); `PageMap.toc` holds the TOC with offsets (for chapter page numbers).
 - Search options are Match case and Whole words. Search runs through foliate-js's built-in search and is wrapped by the `Reader` interface (`search(query, options)` returning an async stream of results grouped by chapter).
 

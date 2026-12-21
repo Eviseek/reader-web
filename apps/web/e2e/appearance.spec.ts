@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { pageCount } from "./footer";
+import { ANY_COUNT, TOTAL_PAGES, TRUTH_OFFSET, TRUTH_PAGE } from "./fixture-facts";
 import { readerGoTo } from "./reader-hook";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
@@ -18,7 +19,7 @@ async function openBook(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
 }
 
 /** Reads a computed style of the book iframe's body or first paragraph. */
@@ -74,7 +75,7 @@ test("Dark turns the app and the book dark, and survives a reload", async ({ pag
   await page.screenshot({ path: shot("reader-dark.png") });
 
   await page.reload();
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect.poll(() => bookStyle(page, "body", "backgroundColor")).toBe("rgb(31, 31, 31)");
 });
@@ -95,7 +96,7 @@ test("Literata applies inside the book and survives a reload", async ({ page }) 
   await page.screenshot({ path: shot("reader-literata.png") });
 
   await page.reload();
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
   await reachText(page);
   await expect.poll(() => bookStyle(page, "p", "fontFamily")).toContain("Literata");
   await page.getByRole("button", { name: "Appearance" }).click();
@@ -139,14 +140,14 @@ test("dark reading view has one colour and no near-black", async ({ page }) => {
   await page.keyboard.press("Escape");
 });
 
-test("screenshot: dark reading view, pinned sidebar, page 20", async ({ page }) => {
+test("screenshot: dark reading view, pinned sidebar, Chapter I. page", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 900 });
   await page.addInitScript(() =>
     localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: true }, version: 0 })));
   await openBook(page);
   await choose(page, "Dark");
-  await readerGoTo(page, { charOffset: 29959 });
-  await expect(pageCount(page)).toHaveText("20/489");
+  await readerGoTo(page, { charOffset: TRUTH_OFFSET });
+  await expect(pageCount(page)).toHaveText(`${TRUTH_PAGE}/${TOTAL_PAGES}`);
   await page.waitForTimeout(500);
   await page.screenshot({ path: shot("ui-02-dark.png") });
 });

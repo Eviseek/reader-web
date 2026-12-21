@@ -2,11 +2,12 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { select } from "./book-select";
 import { bottomBar, currentPage, pageCount } from "./footer";
+import { ANY_COUNT, TOTAL_PAGES, TRUTH_PAGE } from "./fixture-facts";
 import { extremes } from "./pixels";
 
 // One browser context, one story: the whole of Phase 1, as a user would use it. It uses only the
 // UI (no window.__readerTest), so it also runs against `next build && next start` (E2E_PROD=1).
-// Fixture facts (fixture-facts.md): "Chapter I." opens on virtual page 20 of 489.
+// Fixture facts (fixture-facts.md): "Chapter I." opens on virtual page 15 of 367.
 const PHRASE = "truth universally acknowledged";
 const MERGED = "truth universally acknowledged, that a single";
 
@@ -52,10 +53,31 @@ async function setSelectMode(page: Page, mode: "Instant Copy" | "Instant Highlig
   await expect(page.getByRole("menu")).toBeHidden();
 }
 
+/** The saved bookmark's offset and the book's TOC (offsets only; the label comes from the entry). */
+const savedBookmark = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ charOffset: number; toc: { label: string; charOffset: number }[] }>((resolve, reject) => {
+        const open = indexedDB.open("reader");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(["bookmarks", "books"]);
+          const bms = tx.objectStore("bookmarks").getAll();
+          const books = tx.objectStore("books").getAll();
+          tx.oncomplete = () => {
+            db.close();
+            resolve({ charOffset: bms.result[0].charOffset, toc: books.result[0].pageMap.toc });
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+
 async function goToChapterI(page: Page) {
   await tab(page, "Chapters").click();
   await sidebar(page).getByTestId("toc-entry").filter({ hasText: /^\s*Chapter I\./ }).first().click();
-  await expect(pageCount(page)).toHaveText("20/489", { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(`${TRUTH_PAGE}/${TOTAL_PAGES}`, { timeout: 15_000 });
 }
 
 /** ArrowRight until the footer changes: foliate drops a key press while a page turn is still in flight. */
@@ -117,7 +139,7 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await page.screenshot({ path: shot("1-library") });
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
 
   // 2. Two pages side by side, and arrow keys turn pages.
   await expect(page.getByRole("button", { name: "2 pages" })).toHaveAttribute("aria-pressed", "true");
@@ -186,13 +208,24 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await page.screenshot({ path: shot("5-copied") });
 
   // 6. Bookmark this page.
+  const screen = (await page.evaluate(() => window.__readerTest?.relocate()))!;
   await page.getByTestId("bookmark-toggle").click();
   await expect(page.getByTestId("bookmark-toggle")).toHaveAttribute("aria-pressed", "true");
   await tab(page, "Bookmarks").click();
   await expect(page.getByTestId("bookmark-entry")).toHaveCount(1);
   await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
   await expect(page.getByTestId("bookmark-group")).toHaveCount(1);
-  await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveText(["Chapter I."]);
+  // The bookmark is filed under the TOC entry that holds its first visible char. A jump to
+  // "Chapter I." shows the screen that contains the heading, which can start a little before it (on
+  // the title page), so the label depends on layout. Derive it, and check the offset is within one
+  // screen before the heading.
+  const saved = await savedBookmark(page);
+  const entry = [...saved.toc].reverse().find((e) => e.charOffset <= saved.charOffset)!;
+  await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveText([entry.label]);
+  const chapterI = saved.toc.find((e) => e.label === "Chapter I.")!;
+  expect(saved.charOffset).toBe(screen.charOffset);
+  expect(chapterI.charOffset - saved.charOffset).toBeGreaterThanOrEqual(0);
+  expect(chapterI.charOffset - saved.charOffset).toBeLessThan(screen.endCharOffset - screen.charOffset);
   await tabsSettled(page);
   await page.screenshot({ path: shot("6-bookmark") });
 
@@ -213,7 +246,7 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await expect.poll(async () => (await rows<{ charOffset: number }>(page, "progress"))[0]?.charOffset ?? 0).toBeGreaterThan(30_000);
   const savedOffset = (await rows<{ charOffset: number }>(page, "progress"))[0].charOffset;
   await page.reload();
-  await expect(pageCount(page)).toHaveText(/^\d+\/489$/, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
 
   // Settings: theme, font, select mode (also what is in localStorage).
   await expect(page.locator("html")).toHaveClass(/dark/);
@@ -250,6 +283,6 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await expect.poll(() => shown("top-bar")).toBe(0);
   await expect.poll(() => shown("ambient-chapter")).toBe(1);
   await expect.poll(() => shown("ambient-page")).toBe(1);
-  await expect(page.getByTestId("ambient-page")).toHaveText(/^\d+\/489$/);
+  await expect(page.getByTestId("ambient-page")).toHaveText(ANY_COUNT);
   await page.screenshot({ path: shot("9-bars-hidden") });
 });
