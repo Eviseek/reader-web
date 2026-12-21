@@ -35,6 +35,16 @@ describe("app reading colour", () => {
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
+describe("bookmark marker", () => {
+  // WCAG 1.4.11: a meaningful graphic needs 3:1 against its background. Tailwind red-600 / red-400.
+  const MARKER = { light: "#dc2626", dark: "#f87171" };
+  for (const theme of ["light", "dark"] as const) {
+    it(`${theme}: marker red against the page colour has contrast >= 3`, () => {
+      expect(contrastRatio(MARKER[theme], THEME_COLORS[theme].background)).toBeGreaterThanOrEqual(3);
+    });
+  }
+});
+
 describe("highlight keeps the text colour", () => {
   for (const theme of ["light", "dark"] as const) {
     it(`${theme}: text over the highlight has contrast >= 4.5`, () => {

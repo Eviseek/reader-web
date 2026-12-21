@@ -204,3 +204,38 @@ test("dark theme: bookmarks tab", async ({ page }) => {
   await tabsSettled(page);
   await page.screenshot({ path: shot("bookmarks-tab-dark.png") });
 });
+
+test("marker shows on a bookmarked page and removes it", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 720 });
+  await openBook(page);
+  const marker = page.getByTestId("page-bookmark-marker");
+  await expect(marker).toHaveCount(0);
+
+  await toggle(page).click();
+  await expect(marker).toBeVisible();
+  const area = (await page.getByTestId("book-area").boundingBox())!;
+  const box = (await marker.boundingBox())!;
+  const topBar = (await page.locator("header").first().boundingBox())!;
+  expect(box.x).toBeGreaterThan(area.x + area.width / 2);
+  expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
+  expect(box.y).toBeGreaterThanOrEqual(topBar.y + topBar.height);
+  expect(box.y + box.height).toBeLessThan(area.y + area.height / 2);
+
+  await marker.click();
+  await expect(marker).toHaveCount(0);
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  await openTab(page);
+  await expect(entries(page)).toHaveCount(0);
+  await expect(sidebar(page)).toContainText("No bookmarks yet");
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`${theme} theme: marker on the right page's corner (screenshot)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 1800, height: 720 });
+    await openBook(page);
+    await toggle(page).click();
+    await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
+    await page.screenshot({ path: shot(`ui-05-marker-${theme}.png`) });
+  });
+}
