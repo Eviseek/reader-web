@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { PAGE_SIZE, type Bookmark, type PageMap } from "@reader/shared";
+import { bookmarkLabel, bookmarksOnPage, isPageBookmarked, pageSnippet } from "./bookmarks";
+
+const bm = (id: string, charOffset: number, deletedAt?: string): Bookmark => ({
+  id,
+  bookId: "b",
+  locator: { href: "c" },
+  charOffset,
+  label: "",
+  createdAt: "x",
+  updatedAt: "x",
+  deletedAt,
+});
+
+describe("isPageBookmarked", () => {
+  const list = [bm("a", 1000)];
+  it("is true from the page start up to one page later (end exclusive)", () => {
+    expect(isPageBookmarked(list, 1000)).toBe(true);
+    expect(isPageBookmarked(list, 1000 - PAGE_SIZE + 1)).toBe(true);
+    expect(isPageBookmarked(list, 1000 - PAGE_SIZE)).toBe(false);
+    expect(isPageBookmarked(list, 1001)).toBe(false);
+  });
+  it("ignores soft-deleted bookmarks and returns every match", () => {
+    expect(isPageBookmarked([bm("d", 1000, "2026-01-01")], 1000)).toBe(false);
+    expect(bookmarksOnPage([bm("a", 10), bm("b", 20), bm("c", 5000)], 0).map((b) => b.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("labels", () => {
+  const map = { toc: [{ label: "Chapter I.", href: "h", charOffset: 100 }] } as unknown as PageMap;
+  it("joins the chapter and the first 60 chars of page text", () => {
+    const text = "It is a truth   universally\nacknowledged, that a single man in possession of a good fortune";
+    expect(bookmarkLabel(map, 200, text)).toBe(`Chapter I. — ${pageSnippet(text)}`);
+    expect(pageSnippet(text)).toBe("It is a truth universally acknowledged, that a single man in…");
+  });
+  it("leaves out a missing part", () => {
+    expect(bookmarkLabel(map, 0, "Hello")).toBe("Hello");
+    expect(bookmarkLabel(map, 200, undefined)).toBe("Chapter I.");
+  });
+});
