@@ -7,7 +7,7 @@ Spec: `docs/superpowers/specs/2026-12-17-reader-web-design.md` §3 and §3.1. Ta
 - [x] Library grid: cover, title, author, progress %, open, delete; same file twice is not duplicated (SHA-256). #6
 - [x] Bad files (not an EPUB, corrupt zip, over 100 MB, DRM) give an error toast and leave the library unchanged. #6
 - [x] Paginated reading, no long scroll. #7
-- [x] Arrows on screen and keyboard (left/right, PageUp/PageDown). #7
+- [x] ~~Arrows on screen~~ and keyboard (left/right, PageUp/PageDown). #7. On-screen arrows removed and keys extended (arrows, Space): see `docs/feedback/ui-feedback.md` (#1, #2, #9, #12).
 - [x] 1 / 2 pages toggle; two pages only when the reading area is 900 px or wider. #7
 - [x] Text size A- / % / A+ (70-200%), text reflows. #7
 - [x] Sidebar open by default and hideable; top row with toggle, search, pin; no menu icon. #9
@@ -22,7 +22,7 @@ Spec: `docs/superpowers/specs/2026-12-17-reader-web-design.md` §3 and §3.1. Ta
 - [x] Themes Light / Dark / System for app and book; highlight color tuned per theme. #8, #10
 - [x] Five fonts (Publisher default, Literata, Georgia, Inter, Atkinson Hyperlegible), self-hosted, plus Latin Extended for Czech. #8
 - [x] Toolbar layout (menu, Library, title, bookmark, select mode, page toggle, size, Aa). #7, #8, #10, #11
-- [x] Footer "p. X of N . Chapter". #7
+- [x] ~~Footer "p. X of N . Chapter".~~ #7. Now the bottom bar with `8/500`, chapter and a slider: see `docs/feedback/ui-feedback.md` (#4, #12).
 - [x] Virtual pages of 1,500 characters, independent of font, size and window. #2, #5
 - [x] Resumes where you left off. #7
 - [x] Page mode, size, font, theme, sidebar state remembered per device. #7, #8, #9

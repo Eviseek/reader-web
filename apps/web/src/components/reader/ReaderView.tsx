@@ -276,8 +276,9 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canOpen, book.id]);
 
-  const next = useCallback(() => reader?.next().catch(console.error), [reader]);
-  const prev = useCallback(() => reader?.prev().catch(console.error), [reader]);
+  const next = useCallback(() => void reader?.next().catch(console.error), [reader]);
+  const prev = useCallback(() => void reader?.prev().catch(console.error), [reader]);
+  const focusBook = useCallback(() => bookRef.current?.focus({ preventScroll: true }), []);
 
   // "Go back": the point to return to, and whether its pill is up. The point lives in a ref (it
   // is read inside jump, never rendered); `pillKey` restarts the pill's timer on every jump.
@@ -316,6 +317,14 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     [reader],
   );
 
+  const dismissPill = useCallback(
+    (hadFocus: boolean) => {
+      hidePill();
+      if (hadFocus) focusBook(); // not <body>: Space then turns the page
+    },
+    [hidePill, focusBook],
+  );
+
   const goBack = useCallback(() => {
     const point = returnPoint.current;
     hidePill();
@@ -339,6 +348,16 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   // Only the bar zones poke it; page-turn keys and the pointer over the page don't.
   const chrome = useAutoHide(!sidebarPinned);
 
+  // When the chrome hides, a mouse-clicked button in a bar or the overlay sidebar still has
+  // focus (Chrome and Firefox keep it), and Space would press that invisible button again.
+  // Hand focus to the book instead. Keyboard focus (:focus-visible) is left alone: it holds
+  // the bars up anyway, so this only happens to focus the user didn't see.
+  useEffect(() => {
+    if (chrome.visible) return;
+    const active = document.activeElement;
+    if (active?.closest("[data-autohide]") && !active.matches(":focus-visible")) focusBook();
+  }, [chrome.visible, focusBook]);
+
   const value = useMemo<ReaderContextValue>(
     () => ({
       book,
@@ -349,10 +368,30 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       jump,
       toggleBookmark,
       removeBookmark,
-      sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar },
+      next,
+      prev,
+      focusBook,
+      sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar, overlay: sidebarOverlay },
       chrome,
     }),
-    [book, reader, relocate, highlights, bookmarks, jump, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar, chrome],
+    [
+      book,
+      reader,
+      relocate,
+      highlights,
+      bookmarks,
+      jump,
+      next,
+      prev,
+      focusBook,
+      toggleBookmark,
+      removeBookmark,
+      sidebarShown,
+      toggleSidebar,
+      closeSidebar,
+      sidebarOverlay,
+      chrome,
+    ],
   );
 
   return (
@@ -366,7 +405,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
             {/* tabIndex -1: focusable by jump(), not a Tab stop. */}
             <div ref={bookRef} data-testid="book-area" tabIndex={-1} className="absolute inset-0 outline-none" />
             <PageBookmarkMarker />
-            {pillKey !== null && <GoBackPill key={pillKey} onGoBack={goBack} onDismiss={hidePill} />}
+            {pillKey !== null && <GoBackPill key={pillKey} onGoBack={goBack} onDismiss={dismissPill} />}
             {!reader && !error && (
               <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
             )}

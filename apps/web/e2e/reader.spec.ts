@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PAGE_SIZE } from "@reader/shared";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
+import { extremes } from "./pixels";
 import { readerGoTo } from "./reader-hook";
 
 // Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 489 virtual pages.
@@ -165,6 +166,30 @@ test("bottom bar", async ({ page }) => {
   await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`, { timeout: 15_000 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "ui-04-bottom-bar.png") });
+});
+
+test("a mouse click on ‹ hands focus to the book, so Space turns forward; Enter on a focused ‹ keeps focus", async ({ page }) => {
+  await openBook(page);
+  await turnPast(page, 20);
+  const prevButton = bottomBar(page).getByRole("button", { name: "Previous page" });
+  const before = await currentPage(page);
+  await expect(async () => {
+    await prevButton.click();
+    expect(await currentPage(page)).toBeLessThan(before);
+  }).toPass({ intervals: [250], timeout: 15_000 });
+  await page.mouse.move(640, 360);
+  await expect(page.getByTestId("book-area")).toBeFocused();
+  const after = await currentPage(page);
+  // Space would press a focused ‹ again (and go back); on the book it turns forward.
+  await expect(async () => {
+    await page.keyboard.press("Space");
+    expect(await currentPage(page)).toBeGreaterThan(after);
+  }).toPass({ intervals: [250], timeout: 15_000 });
+
+  // Keyboard activation keeps focus on the button, so it can be pressed again.
+  await prevButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(prevButton).toBeFocused();
 });
 
 test("bottom bar: the slider's target page is dropped once the reader moves", async ({ page }) => {
@@ -421,6 +446,111 @@ test.describe("auto-hide", () => {
     await page.mouse.move(MIDDLE.x, MIDDLE.y);
   }
 
+  /** Opens the book on page 20 with the sidebar open and unpinned (no clicks yet). */
+  async function openWithOverlay(page: Page) {
+    await page.addInitScript(() =>
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: false }, version: 0 })),
+    );
+    await openBook(page);
+    await readerGoTo(page, { charOffset: 29959 });
+    await expect(pageCount(page)).toHaveText(`20/${TOTAL}`, { timeout: 15_000 });
+  }
+
+  test("pinning and unpinning with the mouse leaves no hold behind (one instant move away)", async ({ page }) => {
+    await openWithOverlay(page);
+    await pinButton(page).click();
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "true");
+    await pinButton(page).click();
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+    // One jump, no intermediate pointer events over the sidebar.
+    await page.mouse.move(MIDDLE.x, MIDDLE.y);
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+  });
+
+  test("pinning and unpinning with the keyboard leaves no hold behind", async ({ page }) => {
+    await openWithOverlay(page);
+    await page.mouse.move(MIDDLE.x, MIDDLE.y);
+    // Start on "Hide sidebar", then Tab past Search to Pin: keyboard focus, so :focus-visible.
+    await page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(pinButton(page)).toBeFocused();
+    expect(await pinButton(page).evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Enter");
+    await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+    // Focus leaves the sidebar the way a jump moves it. (A click on the page or Escape would
+    // close the overlay sidebar, and its unmount releases the hold anyway, hiding the bug.)
+    await page.getByTestId("book-area").focus();
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+  });
+
+  for (const order of ["bookmark, then unpin", "unpin, then bookmark"] as const) {
+    test(`Space after hiding doesn't press a mouse-clicked button (${order})`, async ({ page }) => {
+      await openUnpinned(page, { pinned: true });
+      const unpin = async () => {
+        await pinButton(page).click();
+        await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+      };
+      if (order === "unpin, then bookmark") await unpin();
+      await page.getByTestId("bookmark-toggle").click();
+      await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
+      if (order === "bookmark, then unpin") await unpin();
+      await page.mouse.move(MIDDLE.x, MIDDLE.y);
+      await page.waitForTimeout(HIDE_WAIT);
+      await expectBars(page, 0);
+
+      // Focus was on the clicked pin button or bookmark toggle: Space must turn the page, not
+      // press it again (re-pin, or remove the bookmark).
+      const from = await currentPage(page);
+      await expect(async () => {
+        await page.keyboard.press("Space");
+        expect(await currentPage(page)).toBeGreaterThan(from);
+      }).toPass({ intervals: [250], timeout: 15_000 });
+      await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+      await readerGoTo(page, { charOffset: 29959 });
+      await expect(pageCount(page)).toHaveText(`20/${TOTAL}`, { timeout: 15_000 });
+      await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
+    });
+  }
+
+  test("with the overlay sidebar open, the bars dim like the page (no bright bands), in dark", async ({ page }) => {
+    await openUnpinned(page);
+    await page.getByRole("button", { name: "Appearance" }).click();
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await page.keyboard.press("Escape"); // focus back on Aa (keyboard): the bars stay up
+    await expect(page.getByRole("menu")).toBeHidden();
+    await page.mouse.move(TOP.x, TOP.y);
+    await expectBars(page, 1);
+    await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+    await page.waitForTimeout(300); // let any fade-in of the dimming settle
+    // An empty spot in the top bar, and an empty spot on the page margin between the columns.
+    const bar = (await extremes(page, { x: 640, y: 20, width: 6, height: 6 })).brightest;
+    const margin = (await extremes(page, { x: 620, y: 620, width: 6, height: 6 })).brightest;
+    for (let i = 0; i < 3; i++) expect(Math.abs(bar[i] - margin[i]), `channel ${i}: bar ${bar} vs page ${margin}`).toBeLessThanOrEqual(2);
+  });
+
+  for (const close of ["Escape", "a click on the bar"] as const) {
+    test(`after a menu closes (${close}) with the pointer resting on the bar, the bars stay`, async ({ page }) => {
+      await openUnpinned(page);
+      const aa = page.getByRole("button", { name: "Appearance" });
+      await aa.hover();
+      await aa.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      if (close === "Escape") await page.keyboard.press("Escape");
+      else await topBar(page).locator("h1").click();
+      await expect(page.getByRole("menu")).toBeHidden();
+      // Take keyboard focus out of the bar, so only the resting pointer can hold the bars.
+      await page.getByTestId("book-area").focus();
+      await page.waitForTimeout(HIDE_WAIT);
+      await expectBars(page, 1);
+    });
+  }
+
   test("the bars hide 3 s after unpinning, leaving the chapter, the page count and the book area as they were", async ({ page }) => {
     await openUnpinned(page);
     const area = page.getByTestId("book-area");
@@ -625,8 +755,7 @@ test.describe("auto-hide", () => {
       await expectBars(page, 0);
       await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", `ui-08-hidden${suffix}.png`) });
       await page.mouse.move(TOP.x, TOP.y, { steps: 5 });
-      await expectBars(page, 1);
-      await page.waitForTimeout(300);
+      await expectBars(page, 1); // waits until the fade-in has finished (opacity exactly 1)
       await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", `ui-08-shown${suffix}.png`) });
     });
   }

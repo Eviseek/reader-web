@@ -22,7 +22,11 @@ Personal EPUB reader web app. pnpm monorepo: `apps/web` (Next.js 16, App Router,
 - **CSP:** `src/proxy.ts` (Next 16's name for middleware) sets a per-request nonce CSP, needed because books run in same-origin iframes. The nonce reaches next-themes via `headers()` in `app/layout.tsx`, which makes pages dynamic. `cacheComponents` is on in `next.config.ts`: dynamic data must sit under Suspense.
 - **Search** groups matches by TOC entry (chapter heading), not by spine section, and merges across section boundaries.
 - **Fixture** (`e2e/fixtures/pride-and-prejudice.epub`, EPUB2, no images): 489 virtual pages (733,276 chars). TOC label for chapter 1 is `Chapter I.`, and chapter 3's is `He rode a black horse. CHAPTER III.`. "truth universally acknowledged" is at offset 29959, page 20, and the book opens on an image-only cover.
-- **Footer** in two-page mode follows the first visible char, so after a jump it may show the previous chapter.
+- **Bottom bar** (`BottomBar.tsx`) in two-page mode follows the first visible char, so after a jump it may show the previous chapter. After a slider jump it holds the target page until the reader moves.
+- **Auto-hide:** the bars reveal only through the `BarZone` pointer/focus handlers, never on page pointer events or keydown (the book iframe's pointer events are not forwarded).
+- **Theme colours:** the CSS variable `--reading` must match `THEME_COLORS`; a drift test checks it. Change both together.
+- **Page keys** (Space, arrows) live in `page-keys.ts`; don't add key handling elsewhere.
+- **E2E rewrites screenshots:** `pnpm e2e` regenerates the tracked `apps/web/e2e/__screenshots__/*.png`. Review `git status` after a run and commit or revert them on purpose.
 - Next 16 differs from older versions: read `node_modules/next/dist/docs/` before using an API from memory.
 
 ## Conventions

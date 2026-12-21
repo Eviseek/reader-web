@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PanelLeftClose, Pin, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useReaderSettings } from "@/lib/settings";
 import { useReaderContext } from "../reader/reader-context";
+import { BACKDROP_TINT, FADE } from "../reader/chrome-styles";
 import { useEngagement } from "../reader/use-auto-hide";
 import { BookHeader } from "./BookHeader";
 import { BookmarkList } from "./BookmarkList";
@@ -14,8 +15,6 @@ import { SearchPanel } from "./SearchPanel";
 import { SidebarTabs, type SidebarTab } from "./SidebarTabs";
 
 export const SIDEBAR_WIDTH = 280;
-
-const FADE = "transition-opacity duration-200 motion-reduce:transition-none";
 
 const iconButton =
   "flex size-8 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted aria-pressed:text-foreground dark:aria-pressed:bg-white/10";
@@ -28,7 +27,11 @@ const iconButton =
  */
 export function Sidebar({ overlay }: { overlay: boolean }) {
   const { book, jump: jumpTo, sidebar, chrome } = useReaderContext();
-  const engagement = useEngagement((on) => chrome.hold("sidebar", on));
+  const { resync, ...engagement } = useEngagement((on) => chrome.hold("sidebar", on));
+  // Pinning or unpinning restyles the panel in place (see the return below). Re-read the hold
+  // from the DOM then, in case the change itself moved the panel under a still pointer.
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => resync(panelRef.current), [overlay, resync]);
   // Faded, it (and its backdrop) must let clicks through to the page.
   const fade = overlay ? `${FADE} ${chrome.visible ? "" : "pointer-events-none opacity-0"}` : "";
   const { sidebarPinned, set } = useReaderSettings();
@@ -62,7 +65,9 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
 
   const panel = (
     <aside
+      ref={panelRef}
       data-testid="sidebar"
+      data-autohide={overlay ? "" : undefined}
       aria-label="Book sidebar"
       style={{ width: SIDEBAR_WIDTH }}
       {...engagement}
@@ -122,17 +127,21 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
     </aside>
   );
 
-  if (!overlay) return panel;
+  // One tree shape for both modes (the backdrop is the only conditional part), so pinning or
+  // unpinning keeps the same <aside> node. A remount would drop the focused pin button without
+  // a blur, and the pointer without a pointerleave, leaving the "sidebar" hold stuck on.
   return (
     <>
-      <button
-        type="button"
-        data-testid="sidebar-backdrop"
-        aria-label="Close sidebar"
-        tabIndex={-1}
-        onClick={sidebar.close}
-        className={`fixed inset-0 z-30 cursor-default bg-black/30 ${fade}`}
-      />
+      {overlay && (
+        <button
+          type="button"
+          data-testid="sidebar-backdrop"
+          aria-label="Close sidebar"
+          tabIndex={-1}
+          onClick={sidebar.close}
+          className={`fixed inset-0 z-30 cursor-default ${BACKDROP_TINT} ${fade}`}
+        />
+      )}
       {panel}
     </>
   );

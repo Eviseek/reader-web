@@ -10,16 +10,21 @@ export const GO_BACK_PILL_MS = 5000;
  * "Go back" offered after a jump, centred at the bottom of the book area (above the bottom bar,
  * and not inside it, so hiding the bars leaves it alone). It dismisses itself after 5 s; the
  * timer is paused while the pointer is over it or focus is inside it (WCAG 2.2.1), and starts
- * over when the pointer or focus leaves.
+ * over when the pointer or focus leaves. If focus was inside it when it goes (✕ or the timer),
+ * the caller moves focus to the book area.
  */
-export function GoBackPill({ onGoBack, onDismiss }: { onGoBack(): void; onDismiss(): void }) {
+export function GoBackPill({ onGoBack, onDismiss }: { onGoBack(): void; onDismiss(hadFocus: boolean): void }) {
   const [hovered, setHovered] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  // Whether focus is inside the pill as it goes, so the caller can move it somewhere useful
+  // instead of letting it fall to <body>.
+  const leave = () => onDismiss(!!root.current?.contains(document.activeElement));
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
-  const dismiss = useRef(onDismiss);
+  const dismiss = useRef(leave);
   useEffect(() => {
-    dismiss.current = onDismiss;
-  }, [onDismiss]);
+    dismiss.current = leave;
+  });
 
   useEffect(() => {
     if (paused) return;
@@ -29,6 +34,7 @@ export function GoBackPill({ onGoBack, onDismiss }: { onGoBack(): void; onDismis
 
   return (
     <div
+      ref={root}
       role="status"
       data-testid="go-back-pill"
       onPointerEnter={() => setHovered(true)}
@@ -50,7 +56,7 @@ export function GoBackPill({ onGoBack, onDismiss }: { onGoBack(): void; onDismis
       <button
         type="button"
         aria-label="Dismiss"
-        onClick={onDismiss}
+        onClick={leave}
         className="flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X aria-hidden className="size-4" />

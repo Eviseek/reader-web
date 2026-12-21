@@ -307,6 +307,16 @@ test("pill disappears after 5 s and on the dismiss button", async ({ page }) => 
   await expect(pill(page)).toBeHidden();
 });
 
+test("dismissing the pill from the keyboard leaves focus on the book, not on <body>", async ({ page }) => {
+  await readingAtPageAbove20(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(pill(page)).toBeVisible();
+  await pill(page).getByRole("button", { name: "Dismiss" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(pill(page)).toBeHidden();
+  await expect(page.getByTestId("book-area")).toBeFocused();
+});
+
 test("a slider jump also offers Go back", async ({ page }) => {
   const start = await readingAtPageAbove20(page);
   const box = (await page.getByTestId("page-slider").boundingBox())!;

@@ -23,6 +23,7 @@ export function TopBar() {
     <BarZone
       edge="top"
       visible={chrome.visible}
+      dimmed={sidebar.open && sidebar.overlay}
       onActivity={chrome.poke}
       onHold={(on) => chrome.hold("zone-top", on)}
       ambient={

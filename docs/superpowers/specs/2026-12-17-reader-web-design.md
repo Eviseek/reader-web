@@ -44,7 +44,7 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
     - **Pin:**
       - **Pinned (default):** the sidebar sits beside the page, and the page area narrows to fit.
       - **Unpinned:** the sidebar slides over the page and closes itself after you jump somewhere. Re-open it with the toolbar ☰ button.
-      - **Unpinned, the bars auto-hide (#8):** the top and bottom bars hide 3 s after the pointer leaves their areas (or 3 s after unpinning). An open overlay sidebar and its backdrop fade out with them; the sidebar stays open in the settings, and the faded backdrop lets clicks through to the page. Their space stays reserved, so the book area doesn't resize. While hidden, only the chapter name (top, centred), the book, the page count `8/500` (lower right) and the bookmark marker show. Moving the pointer into the top or bottom bar area, tapping there, or Tab focus entering a bar brings everything back; moving over the page and page-turn keys don't. The bars stay while the pointer or keyboard focus is in a bar or the overlay sidebar, or a menu or dialog is open.
+      - **Unpinned, the bars auto-hide (#8):** the top and bottom bars hide 3 s after the pointer leaves their areas (or 3 s after unpinning). An open overlay sidebar and its backdrop fade out with them; the sidebar stays open in the settings, and the faded backdrop lets clicks through to the page. Their space stays reserved, so the book area doesn't resize. While hidden, only the chapter name (top, centred), the book, the page count `8/500` (lower right) and the bookmark marker show. Moving the pointer into the top or bottom bar area, tapping there, or Tab focus entering a bar brings everything back; moving over the page and page-turn keys don't. The bars stay while the pointer or keyboard focus is in a bar or the overlay sidebar, or a menu or dialog is open. While an overlay sidebar is open, the bars dim with the page (same tint as the backdrop, no bright bands) but stay usable. When they hide, a button the mouse left focused hands focus to the book, so Space turns the page instead of pressing it.
       - The pin state is remembered with the other reader settings.
     - **Search** (owner's reference screenshot):
       - Clicking the search icon shows a **search field** under the top row, with a magnifier, the query, a **clear (⊗)** button and a **chevron (⌄)** button.
@@ -64,10 +64,14 @@ Repo structure (decided): the KMP project (shared + Android + iOS/macOS) is one 
       - Long titles wrap.
       - A **"Current position" row** (book icon, shaded background, page number) is inserted between the chapters where you currently are.
       - Clicking a row jumps there. The list auto-scrolls to keep "Current position" visible.
+    - **"Go back" pill (#6):** after a jump from the sidebar (chapters, highlights, bookmarks, search) or the page slider, a small pill with **Go back** and a **✕** appears centred at the bottom of the book area, above the bottom bar.
+      - **Go back** returns to where you were reading before the jump. After several jumps in a row, it returns to the place before the first one. Going back doesn't offer another Go back, and a jump that fails or doesn't move shows no pill.
+      - It disappears after **5 s**, or on ✕. The timer pauses while the pointer is over it or focus is inside it, and starts over when they leave. If focus was inside it when it goes, focus moves to the book area.
+      - It is not affected by the bars auto-hiding.
     - **Bottom tab bar** with three icon buttons, the active one shaded:
       - **left:** list icon, for the **chapter list**
       - **middle:** pencil icon, for the **list of highlighted passages** (text snippet + chapter + page; click to jump)
-      - **right:** bookmark icon, for the **list of bookmarked pages** (chapter + page + a short snippet; click to jump; remove with a trailing ×)
+      - **right:** bookmark icon, for the **list of bookmarked pages**, in book order and **grouped under a header per chapter** (#7). Each entry shows `p. N` and a short snippet; the chapter is in the group header, not repeated per entry. Click an entry to jump; remove it with a trailing ×.
     - Dark mode shown in the reference: dark grey panel, white text, muted page numbers.
   - **Select mode** (no popover). A **menu button** in the top bar sets what selecting text does.
     - The button shows the current mode's icon: a copy icon (two overlapping squares) or a highlighter icon.
