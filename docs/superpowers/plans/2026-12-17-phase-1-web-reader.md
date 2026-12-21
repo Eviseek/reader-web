@@ -46,7 +46,7 @@
   - `sidebarOpen: true`, `sidebarPinned: true`
 - Fonts: `publisher`, `literata`, `georgia`, `inter`, `atkinson`. Self-hosted, no runtime requests to Google.
 - Themes: `light` (warm paper), `dark`, `system`. No sepia.
-- One highlight color, tuned per theme: light `#fbe7a1`, dark `#8a6d1f` at 0.55 opacity.
+- One highlight color, tuned per theme: light `#fbe7a1` (`darken` blend), dark `#5a4a1f` (`lighten` blend), both at opacity 1. The highlight tints only the background; the text keeps its colour.
 
 **UI:**
 - UI copy is in English.

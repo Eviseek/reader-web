@@ -54,10 +54,15 @@ export const THEME_COLORS = {
   dark: { background: "#1f1f1f", text: "#e8e6e3", link: "#9ecbff" },
 } as const;
 
-/** One highlight color per theme (global constraints). */
+/**
+ * One highlight color per theme. foliate draws highlights as an SVG layer on top of the text, so
+ * the blend mode decides whether glyphs survive: `lighten` (dark) keeps the brighter of text and
+ * highlight per channel, `darken` (light) the darker. The colors are chosen so the text always wins
+ * (see styles.test.ts), and only the page background takes the highlight color.
+ */
 export const HIGHLIGHT = {
-  light: { color: "#fbe7a1", opacity: "1", blendMode: "multiply" },
-  dark: { color: "#8a6d1f", opacity: "0.55", blendMode: "normal" },
+  light: { color: "#fbe7a1", opacity: "1", blendMode: "darken" },
+  dark: { color: "#5a4a1f", opacity: "1", blendMode: "lighten" },
 } as const;
 
 /** Search match outline and flash colors (Task 12's match red). */
