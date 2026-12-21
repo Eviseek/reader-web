@@ -9,7 +9,7 @@ import { TOOLBAR_ICON_BUTTON, TOOLBAR_ICON_STROKE } from "./SelectModeMenu";
 /** Toggles a bookmark on the current page: outline normally, filled when the page is bookmarked. */
 export function BookmarkButton() {
   const { bookmarks, relocate, toggleBookmark } = useReaderContext();
-  const bookmarked = !!relocate && isPageBookmarked(bookmarks, relocate.charOffset);
+  const bookmarked = !!relocate && isPageBookmarked(bookmarks, relocate.charOffset, relocate.endCharOffset);
 
   return (
     <Button

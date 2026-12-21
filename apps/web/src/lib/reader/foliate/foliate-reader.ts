@@ -50,6 +50,7 @@ export class FoliateReader implements Reader {
   /** cfi → the range and SVG drawn for it; only kept for the test hook. */
   private drawnOverlay = new Map<string, DrawnOverlay>();
   private removeTestHook: (() => void) | null = null;
+  private lastRelocate: RelocateEvent | null = null;
   /** The selection last emitted, until it is cleared, so it isn't handled twice. */
   private lastEmitted: { doc: Document; start: number; end: number } | null = null;
   private searchGeneration = 0;
@@ -103,6 +104,7 @@ export class FoliateReader implements Reader {
       this.removeTestHook = installTestHook({
         goTo: (target) => this.goTo(target),
         searchCalls: () => this.searchCalls,
+        relocate: () => this.lastRelocate && { charOffset: this.lastRelocate.charOffset, endCharOffset: this.lastRelocate.endCharOffset },
         viewRect: () => this.view?.getBoundingClientRect(),
         drawn: () => this.drawnOverlay.values(),
       });
@@ -436,7 +438,12 @@ export class FoliateReader implements Reader {
       cfi,
       text: { after: normalizedText(doc).slice(local, local + 120) },
     };
-    const event: RelocateEvent = { locator, charOffset };
+    const localEnd = range
+      ? Math.min(offsetOfPoint(doc, range.endContainer, range.endOffset), section.charCount)
+      : Math.min(local + map.pageSize, section.charCount);
+    const endCharOffset = Math.max(charOffset, section.firstChar + localEnd);
+    const event: RelocateEvent = { locator, charOffset, endCharOffset };
+    this.lastRelocate = event;
     for (const h of this.handlers.relocate) h(event);
   }
 

@@ -14,6 +14,8 @@ export type ReaderTestHook = {
   goTo(target: { charOffset: number } | { cfi: string }): Promise<void>;
   /** How many times Reader.search() has been called (debounce check). */
   searchCalls(): number;
+  /** The last relocate event: where the visible text starts and ends (null before the first). */
+  relocate(): { charOffset: number; endCharOffset: number } | null;
   /** The highlights drawn in the loaded section (Review Focus 2). */
   highlightOverlay(): HighlightOverlayEntry[];
 };
