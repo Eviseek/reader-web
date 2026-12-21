@@ -68,8 +68,10 @@ for (const [layout, width] of [
     await expect(entries(page)).toHaveCount(1);
     await expect(entries(page).first()).toContainText(PAGE);
     // In two pages the footer follows the first visible char, which can be the title heading
-    // just before "Chapter I." (CLAUDE.md, Gotchas), so either label is right there.
-    await expect(entries(page).first()).toContainText(layout === "1 page" ? "Chapter I." : /Chapter I\.|PRIDE\. and PREJUDICE/);
+    // just before "Chapter I." (CLAUDE.md, Gotchas), so either heading is right there.
+    await expect(page.getByTestId("bookmark-group").first().locator("h3")).toHaveText(
+      layout === "1 page" ? "Chapter I." : /Chapter I\.|PRIDE\. and PREJUDICE/,
+    );
     await expect(entries(page).first().locator("span.font-serif")).not.toBeEmpty();
 
     // Turn pages (crossing into the next section), then click the entry at once, without
@@ -239,3 +241,27 @@ for (const theme of ["light", "dark"] as const) {
     await page.screenshot({ path: shot(`ui-05-marker-${theme}.png`) });
   });
 }
+
+test("grouped by chapter", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await openBook(page);
+  await openTab(page);
+  await toggle(page).click(); // p. 20, "Chapter I."
+  await expect(entries(page)).toHaveCount(1);
+
+  // Chapter 3's TOC entry is further on; jump into it and bookmark that page too.
+  await page.getByRole("tab", { name: "Chapters" }).click();
+  await page.getByRole("button", { name: /CHAPTER III\./ }).click();
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  await toggle(page).click();
+  await openTab(page);
+  await expect(entries(page)).toHaveCount(2);
+
+  const groups = page.getByTestId("bookmark-group");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.locator("h3")).toHaveText(["Chapter I.", "He rode a black horse. CHAPTER III."]);
+  await expect(groups.nth(0).getByTestId("bookmark-entry")).toHaveCount(1);
+  await expect(groups.nth(1).getByTestId("bookmark-entry")).toHaveCount(1);
+  await tabsSettled(page);
+  await page.screenshot({ path: shot("ui-06-bookmark-groups.png") });
+});
