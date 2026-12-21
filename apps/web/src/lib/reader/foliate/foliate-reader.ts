@@ -20,7 +20,7 @@ import { installTestHook } from "./install-test-hook";
 import { openEpub } from "./load-book";
 import { bookMetadata } from "./metadata";
 import { sectionDocument } from "./page-map";
-import { HIGHLIGHT, SEARCH_COLOR, bookCss } from "./styles";
+import { HIGHLIGHT, PAGE_MARGIN_BLOCK, SEARCH_COLOR, bookCss } from "./styles";
 
 const Overlayer = OverlayerJs as unknown as { highlight: DrawFn; outline: DrawFn };
 
@@ -369,7 +369,9 @@ export class FoliateReader implements Reader {
   // ---- internals ----
 
   private applyLayout(): void {
-    this.view?.renderer?.setAttribute("max-column-count", String(this.layout.pages));
+    const renderer = this.view?.renderer;
+    renderer?.setAttribute("max-column-count", String(this.layout.pages));
+    renderer?.setAttribute("margin", PAGE_MARGIN_BLOCK);
   }
 
   private applyStyles(): void {
