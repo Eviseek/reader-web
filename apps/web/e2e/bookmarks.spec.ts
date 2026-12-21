@@ -309,7 +309,8 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("grouped by chapter", async ({ page }) => {
+/** Two bookmarks, in "Chapter I." and chapter 3, with the Bookmarks tab open. */
+async function bookmarkTwoChapters(page: Page) {
   await page.setViewportSize({ width: 1100, height: 720 });
   await openBook(page);
   await openTab(page);
@@ -323,12 +324,35 @@ test("grouped by chapter", async ({ page }) => {
   await toggle(page).click();
   await openTab(page);
   await expect(entries(page)).toHaveCount(2);
+}
+
+test("grouped by chapter", async ({ page }) => {
+  await bookmarkTwoChapters(page);
 
   const groups = page.getByTestId("bookmark-group");
   await expect(groups).toHaveCount(2);
   await expect(groups.locator("h3")).toHaveText(["Chapter I.", "He rode a black horse. CHAPTER III."]);
   await expect(groups.nth(0).getByTestId("bookmark-entry")).toHaveCount(1);
   await expect(groups.nth(1).getByTestId("bookmark-entry")).toHaveCount(1);
+
+  // Only the second group has a divider above it; the heading colour is not the snippet colour.
+  await expect(groups.nth(0)).toHaveCSS("border-top-width", "0px");
+  await expect(groups.nth(1)).toHaveCSS("border-top-width", "1px");
+  const headingColour = await groups.nth(0).locator("h3").evaluate((el) => getComputedStyle(el).color);
+  const snippetColour = await groups.nth(0).locator("span.font-serif").evaluate((el) => getComputedStyle(el).color);
+  expect(headingColour).not.toBe(snippetColour);
+  await expect(groups.nth(0).locator("h3")).toHaveCSS("color", "rgb(154, 52, 18)"); // #9a3412
   await tabsSettled(page);
   await page.screenshot({ path: shot("ui-06-bookmark-groups.png") });
+});
+
+test("dark theme: grouped by chapter", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await bookmarkTwoChapters(page);
+  const groups = page.getByTestId("bookmark-group");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0).locator("h3")).toHaveCSS("color", "rgb(253, 186, 116)"); // #fdba74
+  await expect(groups.nth(1)).toHaveCSS("border-top-width", "1px");
+  await tabsSettled(page);
+  await page.screenshot({ path: shot("ui-16-bookmark-groups-dark.png") });
 });
