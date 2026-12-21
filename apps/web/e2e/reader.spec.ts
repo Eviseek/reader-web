@@ -99,16 +99,46 @@ test("the page responds to arrows and the footer counts virtual pages", async ({
   await turnPast(page, 3);
   const after = await currentPage(page);
 
-  // One screen can hold less than a 1,500-char virtual page, so a single ‹ may stay on the
-  // same virtual page (accepted in the spec). Keep clicking until it goes down.
+  // One screen can hold less than a 1,500-char virtual page, so a single ← may stay on the
+  // same virtual page (accepted in the spec). Keep pressing until it goes down.
   await expect(async () => {
-    await page.getByRole("button", { name: "Previous page" }).click();
+    await page.keyboard.press("ArrowLeft");
     expect(await currentPage(page)).toBeLessThan(after);
   }).toPass({ intervals: [250], timeout: 15_000 });
 
   // Keys still turn pages after clicking into the book (focus is then inside its iframe).
   await page.getByTestId("book-area").click();
   await turnPast(page, after);
+});
+
+test("all page keys turn pages", async ({ page }) => {
+  await openBook(page);
+  // #1: no on-screen arrows (the buttons come back in the bottom bar in a later task).
+  await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Previous page" })).toHaveCount(0);
+  await turnPast(page, 20);
+
+  /** Presses `key` until the footer page is above/below where it was. */
+  const turnWith = async (key: string, dir: "up" | "down") => {
+    const from = await currentPage(page);
+    await expect(async () => {
+      await page.keyboard.press(key);
+      const now = await currentPage(page);
+      if (dir === "up") expect(now).toBeGreaterThan(from);
+      else expect(now).toBeLessThan(from);
+    }).toPass({ intervals: [250], timeout: 15_000 });
+  };
+  const checkAll = async () => {
+    await turnWith("ArrowDown", "up");
+    await turnWith("Space", "up");
+    await turnWith("PageDown", "up");
+    await turnWith("ArrowUp", "down");
+  };
+  await checkAll();
+  // The same keys work after clicking into the book text (events forwarded from the iframe).
+  await page.getByTestId("book-area").click();
+  await checkAll();
+  await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "ui-01-no-arrows.png") });
 });
 
 test("reopening resumes at the same page", async ({ page }) => {
@@ -168,15 +198,20 @@ test("a narrow window always shows one page", async ({ page }) => {
   await expect.poll(() => columnCount(page)).toBe("1");
 });
 
-test("a text area under 900 px gets one page even when the window is wider", async ({ page }) => {
-  // 1000 px window: <main> is ≥ 900, but the text area between the ‹ › gutters is not.
-  await page.setViewportSize({ width: 1000, height: 800 });
+test("a book area under 900 px gets one page even when the window is wider", async ({ page }) => {
+  // 1100 px window with the pinned sidebar open: the window is >= 900, the book area is not.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: true }, version: 0 })),
+  );
   await openBook(page);
   const widths = await page.evaluate(() => ({
+    window: window.innerWidth,
     main: document.querySelector("main")!.getBoundingClientRect().width,
     text: document.querySelector('[data-testid="book-area"]')!.getBoundingClientRect().width,
   }));
-  expect(widths.main).toBeGreaterThanOrEqual(900);
+  expect(widths.window).toBeGreaterThanOrEqual(900);
+  expect(widths.text).toBe(widths.main); // no gutters for side arrows any more
   expect(widths.text).toBeLessThan(900);
   await expect.poll(() => columnCount(page)).toBe("1");
 });

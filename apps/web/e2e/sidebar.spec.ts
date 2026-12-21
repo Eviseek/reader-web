@@ -62,7 +62,18 @@ test("the info button opens a dialog with the book details", async ({ page }) =>
   await expect(dialog).toBeHidden();
 });
 
+/**
+ * One-page layout. In two-page mode the footer follows the first visible char, so after a jump to a
+ * chapter it can still show the previous one; these tests wait for the chapter name in the footer.
+ */
+const onePageLayout = (page: Page) =>
+  page.addInitScript(() => {
+    if (!localStorage.getItem("reader-settings-v1"))
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { pages: 1 }, version: 0 }));
+  });
+
 test("the chapter list shows pages and a Current position row that follows jumps", async ({ page }) => {
+  await onePageLayout(page);
   await openPride(page);
   const first = chapter(page, "Chapter I.");
   await expect(first).toBeVisible();
@@ -108,6 +119,7 @@ const rowInView = (page: Page) =>
 const listScroll = (page: Page) => sidebar(page).getByRole("tabpanel").evaluate((el) => el.scrollTop);
 
 test("turning a page within a chapter doesn't pull the list back to the current row", async ({ page }) => {
+  await onePageLayout(page);
   await openPride(page);
   await chapter(page, "CHAPTER III").click();
   await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });

@@ -175,6 +175,12 @@ test("an error while applying a selection shows a toast and doesn't block the ne
 });
 
 test("clicking a highlight card goes to it", async ({ page }) => {
+  // One page: with the side arrows gone the text area is wider, and in two pages the footer can
+  // still show the previous chapter after the jump (CLAUDE.md, Gotchas).
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("reader-settings-v1"))
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { pages: 1 }, version: 0 }));
+  });
   await openAtPhrase(page);
   await openHighlightsTab(page);
   await select(page, PHRASE);
