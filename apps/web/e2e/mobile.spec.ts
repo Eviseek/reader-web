@@ -134,6 +134,37 @@ test.describe("reduced motion", () => {
   });
 });
 
+test("keyboard ✕: focus moves to the book, and Shift+Tab can't reach an invisible bar button", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openPhone(page);
+  const hide = button(page, "Hide bars");
+  await hide.focus();
+  // Keyboard focus (:focus-visible) as a Tab would give it, not a programmatic one.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(hide).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectBars(page, 0);
+  await expect(page.getByTestId("book-area")).toBeFocused();
+
+  // Back into the top bar from the book: whatever gets focus there must be visible, so Enter
+  // can never press a button the user can't see.
+  // The top bar comes right before the book in tab order, so Shift+Tab lands on ✕ again.
+  await page.keyboard.press("Shift+Tab");
+  await expect(hide).toBeFocused();
+  await expectBars(page, 1);
+});
+
+test("✕ on a phone doesn't carry over: resizing to desktop with the sidebar pinned shows the bars", async ({ page }) => {
+  await openPhone(page);
+  await button(page, "Hide bars").click();
+  await expectBars(page, 0);
+  await page.setViewportSize({ width: 1260, height: 766 });
+  await expect(button(page, "Toggle sidebar")).toBeAttached();
+  await expect(page.getByTestId("sidebar")).toBeVisible(); // the saved default: open and pinned
+  await expectBars(page, 1);
+});
+
 test("Contents opens a full-screen view with the chapters and the tabs at the bottom", async ({ page }) => {
   await openPhone(page);
   await expect(page.getByTestId("sidebar")).toHaveCount(0);

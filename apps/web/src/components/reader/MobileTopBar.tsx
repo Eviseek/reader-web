@@ -18,7 +18,7 @@ const MOBILE_SELECT_ORDER = ["highlight", "copy"] as const;
  * its zone shows the chapter in the top-left corner (#23).
  */
 export function MobileTopBar() {
-  const { book, relocate, chrome } = useReaderContext();
+  const { book, relocate, chrome, focusBook } = useReaderContext();
   const entry = relocate ? tocEntryAt(book.pageMap, relocate.charOffset) : undefined;
 
   return (
@@ -39,7 +39,13 @@ export function MobileTopBar() {
           size="icon"
           aria-label="Hide bars"
           title="Hide bars"
-          onClick={chrome.hideNow}
+          // Focus goes to the book: left on ✕, keyboard focus would sit on a hidden button, and
+          // Shift+Tab could press the invisible Copy or Highlight. Leaving the zone also lets
+          // its focus hold go, and a later Tab back into the bar brings the bars back.
+          onClick={() => {
+            chrome.hideNow();
+            focusBook();
+          }}
           className={`ml-auto ${TOOLBAR_ICON_BUTTON} ${MOBILE_TOUCH_TARGET}`}
         >
           <X strokeWidth={TOOLBAR_ICON_STROKE} />

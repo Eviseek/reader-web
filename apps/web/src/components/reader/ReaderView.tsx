@@ -375,6 +375,16 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const chrome = useAutoHide(!sidebarPinned);
   // An open panel goes with the bars when they hide (the ✕), and doesn't come back with them.
   if (!chrome.visible && mobilePanel !== null) setMobilePanel(null);
+  // Review Focus 1: the phone's ✕ hides the bars even while auto-hide is off (sidebar pinned),
+  // and only a bar-zone poke brings them back. Crossing 768 px (a rotation, a resize) shows them
+  // again, so the other layout never starts with its bars hidden.
+  const { poke } = chrome;
+  const lastNarrow = useRef(narrow);
+  useEffect(() => {
+    if (lastNarrow.current === narrow) return;
+    lastNarrow.current = narrow;
+    poke();
+  }, [narrow, poke]);
 
   // When the chrome hides, a mouse-clicked button in a bar or the overlay sidebar still has
   // focus (Chrome and Firefox keep it), and Space would press that invisible button again.
