@@ -1,11 +1,19 @@
 import "fake-indexeddb/auto";
+import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Book, Bookmark, Highlight } from "@reader/shared";
 import { DuplicateBookError, StorageQuotaError, StorageUnavailableError } from "./library-store";
 import { createLocalStore } from "./local-store";
 
 let n = 0;
-const fresh = () => createLocalStore(`test-${++n}-${Math.random()}`);
+const names = new WeakMap<object, string>();
+const fresh = () => {
+  const name = `test-${++n}-${Math.random()}`;
+  const s = createLocalStore(name);
+  names.set(s, name);
+  return s;
+};
+const dbNameOf = (s: object) => names.get(s)!;
 
 const loc = { spineIndex: 0, cfi: "x" };
 const book = (id: string, hash: string, createdAt = "2026-01-01T00:00:00.000Z"): Book => ({
@@ -55,15 +63,53 @@ describe("local store", () => {
     expect(await s.getCover("b")).toBeUndefined();
   });
 
-  it("findBookByHash ignores soft-deleted; re-adding same hash works", async () => {
+  it("re-adding a deleted book keeps the tombstone and its soft-deleted children", async () => {
     const s = fresh();
     await s.putBook(book("a", "h1"), blob("x"));
+    await s.putBookmark(bm("m1", "a", 1));
+    await s.applyHighlightChanges("a", [hl("h1", "a", 1)], []);
     expect((await s.findBookByHash("h1"))?.id).toBe("a");
     await s.deleteBook("a");
     expect(await s.findBookByHash("h1")).toBeUndefined();
     await s.putBook(book("c", "h1"), blob("y"));
     expect((await s.findBookByHash("h1"))?.id).toBe("c");
-    expect(await s.getBook("a")).toBeUndefined();
+    expect((await s.getBook("a"))?.deletedAt).toBeTruthy();
+    expect((await s.listBooks()).map((b) => b.id)).toEqual(["c"]);
+    // Children of the tombstone are still there, soft-deleted (sync needs them).
+    expect(await s.listBookmarks("a")).toEqual([]);
+    expect(await s.listHighlights("a")).toEqual([]);
+    const raw = await new Dexie(dbNameOf(s)).open();
+    expect((await raw.table("bookmarks").get("m1")).deletedAt).toBeTruthy();
+    expect((await raw.table("highlights").get("h1")).deletedAt).toBeTruthy();
+    raw.close();
+  });
+
+  it("still rejects a live duplicate", async () => {
+    const s = fresh();
+    await s.putBook(book("a", "h1"), blob("x"));
+    await expect(s.putBook(book("b", "h1"), blob("y"))).rejects.toBeInstanceOf(DuplicateBookError);
+  });
+
+  it("opens a v1 database (unique fileHash index) at v2 and keeps its data", async () => {
+    const name = `test-v1-${Math.random()}`;
+    const old = new Dexie(name);
+    old.version(1).stores({
+      books: "id, &fileHash",
+      files: "bookId",
+      covers: "bookId",
+      progress: "bookId",
+      bookmarks: "id, bookId",
+      highlights: "id, bookId",
+    });
+    await old.table("books").put(book("a", "h1"));
+    await old.table("bookmarks").put(bm("m1", "a", 1));
+    old.close();
+    const s = createLocalStore(name);
+    expect((await s.listBooks()).map((b) => b.id)).toEqual(["a"]);
+    expect((await s.listBookmarks("a")).map((b) => b.id)).toEqual(["m1"]);
+    await s.deleteBook("a");
+    await s.putBook(book("c", "h1"), blob("y"));
+    expect((await s.listBooks()).map((b) => b.id)).toEqual(["c"]);
   });
 
   it("deleteBook hides book, bookmarks, highlights and drops the file", async () => {

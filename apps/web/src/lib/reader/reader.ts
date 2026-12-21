@@ -6,10 +6,9 @@ import type { BookMeta, FontId, Highlight, Locator, PageMap, Span } from "@reade
  * `window` during server rendering.
  */
 
-export type TocItemRaw = { label: string; href: string; depth: number };
-export type BookInfo = { title: string; author: string; meta: BookMeta; toc: TocItemRaw[]; sectionHrefs: string[] };
-/** charOffset = absolute offset of the first visible char; tocHref = current TOC entry's href. */
-export type RelocateEvent = { locator: Locator; charOffset: number; tocHref?: string };
+export type BookInfo = { title: string; author: string; meta: BookMeta };
+/** charOffset = absolute offset of the first visible char. */
+export type RelocateEvent = { locator: Locator; charOffset: number };
 /** Already trimmed; a whitespace-only selection is never emitted. */
 export type SelectionEvent = { span: Span; text: string; locator: Locator };
 /** A span's visible text and a Locator for its start (CFI of the span in its first section). */

@@ -1,5 +1,5 @@
 import { PAGE_SIZE, type Bookmark, type PageMap } from "@reader/shared";
-import { currentTocIndex } from "./toc";
+import { tocEntryAt } from "./toc";
 
 /** Characters of page text kept in a bookmark label. */
 export const LABEL_SNIPPET_MAX = 60;
@@ -26,6 +26,6 @@ export function pageSnippet(text: string | undefined): string {
 
 /** "{toc label} — {first 60 chars}"; whichever part is missing is left out. */
 export function bookmarkLabel(map: PageMap, charOffset: number, pageText: string | undefined): string {
-  const chapter = map.toc[currentTocIndex(map.toc, charOffset)]?.label ?? "";
+  const chapter = tocEntryAt(map, charOffset)?.label ?? "";
   return [chapter, pageSnippet(pageText)].filter(Boolean).join(" — ");
 }

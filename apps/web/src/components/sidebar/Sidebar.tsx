@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PanelLeftClose, Pin, Search } from "lucide-react";
+import { toast } from "sonner";
 import { useReaderSettings } from "@/lib/settings";
 import { useReaderContext } from "../reader/reader-context";
 import { BookHeader } from "./BookHeader";
@@ -42,6 +43,13 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
     const done = reader?.goTo(target) ?? Promise.resolve();
     if (overlay) sidebar.close();
     return done;
+  };
+  // List jumps have no UI of their own for a failure (search reports its own), so report here.
+  const jumpReporting = (target: { charOffset: number } | { cfi: string }): void => {
+    jump(target).catch((e: unknown) => {
+      console.error("Sidebar jump failed", e);
+      toast.error("Couldn't go there");
+    });
   };
 
   const panel = (
@@ -88,9 +96,9 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
         <>
           <BookHeader book={book} />
           <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
-            {tab === "chapters" && <ChapterList onJump={(charOffset) => jump({ charOffset })} />}
-            {tab === "highlights" && <HighlightList onJump={jump} empty={<EmptyPanel>No highlights yet</EmptyPanel>} />}
-            {tab === "bookmarks" && <BookmarkList onJump={jump} empty={<EmptyPanel>No bookmarks yet</EmptyPanel>} />}
+            {tab === "chapters" && <ChapterList onJump={(charOffset) => jumpReporting({ charOffset })} />}
+            {tab === "highlights" && <HighlightList onJump={jumpReporting} empty={<EmptyPanel>No highlights yet</EmptyPanel>} />}
+            {tab === "bookmarks" && <BookmarkList onJump={jumpReporting} empty={<EmptyPanel>No bookmarks yet</EmptyPanel>} />}
           </div>
         </>
       )}

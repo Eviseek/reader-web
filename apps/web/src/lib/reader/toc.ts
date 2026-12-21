@@ -1,4 +1,4 @@
-import type { TocEntry } from "@reader/shared";
+import type { PageMap, TocEntry } from "@reader/shared";
 
 /**
  * Index of the TOC entry the reader is in: the one with the greatest charOffset ≤ charOffset
@@ -12,4 +12,9 @@ export function currentTocIndex(toc: TocEntry[], charOffset: number): number {
     if (at <= charOffset && (best === -1 || at >= toc[best].charOffset)) best = i;
   }
   return best;
+}
+
+/** The TOC entry the reader is in at `charOffset` of `map`, or undefined before the first entry. */
+export function tocEntryAt(map: Pick<PageMap, "toc">, charOffset: number): TocEntry | undefined {
+  return map.toc[currentTocIndex(map.toc, charOffset)];
 }

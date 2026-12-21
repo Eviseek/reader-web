@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { pageOf, type Highlight } from "@reader/shared";
 import { HIGHLIGHT } from "@/lib/reader/foliate/styles";
-import { currentTocIndex } from "@/lib/reader/toc";
+import { tocEntryAt } from "@/lib/reader/toc";
 import { useReaderContext } from "../reader/reader-context";
 
 /** Longest snippet shown on a card. */
@@ -29,7 +29,7 @@ export function HighlightList({
   if (highlights.length === 0) return empty;
 
   const meta = (h: Highlight) => {
-    const entry = map.toc[currentTocIndex(map.toc, h.span.start)];
+    const entry = tocEntryAt(map, h.span.start);
     const page = `p. ${pageOf(map, h.span.start)}`;
     return entry ? `${entry.label} · ${page}` : page;
   };

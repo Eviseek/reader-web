@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { pageOf } from "@reader/shared";
-import { currentTocIndex } from "@/lib/reader/toc";
+import { tocEntryAt } from "@/lib/reader/toc";
 import { useReaderContext } from "../reader/reader-context";
 
 /** Splits a label "{chapter} — {snippet}" back into its parts (the snippet may be absent). */
@@ -33,7 +33,7 @@ export function BookmarkList({
         const page = `p. ${pageOf(map, b.charOffset)}`;
         // The TOC is the source of truth for the chapter; the saved label is the fallback.
         const parts = splitLabel(b.label);
-        const chapter = map.toc[currentTocIndex(map.toc, b.charOffset)]?.label ?? parts.chapter;
+        const chapter = tocEntryAt(map, b.charOffset)?.label ?? parts.chapter;
         return (
           <li key={b.id} data-testid="bookmark-entry" className="group flex items-start gap-1 rounded-lg transition-colors hover:bg-muted dark:hover:bg-white/5">
             <button
