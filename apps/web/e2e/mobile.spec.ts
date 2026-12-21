@@ -208,6 +208,27 @@ test("✕ on a phone doesn't carry over: resizing to desktop with the sidebar pi
   await expectBars(page, 1);
 });
 
+test("a desktop Go back pill doesn't come back after a round trip through the phone layout", async ({ page }) => {
+  await openPhone(page);
+  await page.setViewportSize({ width: 1260, height: 766 });
+  const sidebar = page.getByTestId("sidebar");
+  await expect(sidebar).toBeVisible();
+  const pill = page.getByTestId("go-back-pill");
+  await sidebar.getByTestId("toc-entry").filter({ hasText: "CHAPTER III" }).getByRole("button").click();
+  await expect(pill).toBeVisible();
+  // To a phone (no pill there, #21), read on, and back to desktop well within the pill's 5 s.
+  await page.setViewportSize(PHONE);
+  await expect(pill).toHaveCount(0);
+  await page.keyboard.press("Space");
+  await page.setViewportSize({ width: 1260, height: 766 });
+  await expect(sidebar).toBeVisible();
+  // Not toHaveCount(0), which retries: a stale pill would pass it by timing out on its own.
+  for (let i = 0; i < 5; i++) {
+    expect(await pill.count(), `${i * 200} ms after the return`).toBe(0);
+    await page.waitForTimeout(200);
+  }
+});
+
 test("Contents opens a full-screen view with the chapters and the tabs at the bottom", async ({ page }) => {
   await openPhone(page);
   await expect(page.getByTestId("sidebar")).toHaveCount(0);
