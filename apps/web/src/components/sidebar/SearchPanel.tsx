@@ -11,27 +11,29 @@ const MATCH = "font-bold text-[#c93c37] dark:text-[#e5534b]";
 
 /**
  * The search view, shown instead of the book header and the tab content while search is open.
- * Its search state lives here, so closing search (unmounting) runs `clearSearch()`.
+ * Its search state lives here, so closing search (unmounting) runs `clearSearch()`. `touch` makes
+ * the field, its buttons, the options and the results at least 44 px tall (mobile).
  */
-export function SearchPanel({ onJump }: { onJump: (target: { cfi: string }) => Promise<void> }) {
+export function SearchPanel({ onJump, touch = false }: { onJump: (target: { cfi: string }) => Promise<void>; touch?: boolean }) {
   const { reader } = useReaderContext();
   const search = useSearch(reader);
   return (
     <div className="flex min-h-0 flex-1 flex-col pt-2">
-      <SearchField search={search} />
+      <SearchField search={search} touch={touch} />
       <div role="tabpanel" aria-label="Search results" className="min-h-0 flex-1 overflow-y-auto">
-        <SearchResults search={search} onJump={(cfi) => onJump({ cfi })} />
+        <SearchResults search={search} touch={touch} onJump={(cfi) => onJump({ cfi })} />
       </div>
     </div>
   );
 }
 
-function SearchField({ search }: { search: ReturnType<typeof useSearch> }) {
+function SearchField({ search, touch }: { search: ReturnType<typeof useSearch>; touch: boolean }) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const { query, setQuery, options, setOptions } = search;
   return (
     <div className="px-3 pb-2">
-      <div className="flex items-center gap-1.5 rounded-lg bg-muted px-2 py-1.5 dark:bg-white/10">
+      <div // With `touch` the field is 44 px tall and its two buttons fill that height (44×44).
+        className={`flex items-center gap-1.5 rounded-lg bg-muted ${touch ? "h-11 pl-2" : "px-2 py-1.5"} dark:bg-white/10`}>
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <input
           type="text"
@@ -41,7 +43,7 @@ function SearchField({ search }: { search: ReturnType<typeof useSearch> }) {
           placeholder="Search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className={`min-w-0 flex-1 ${touch ? "self-stretch " : ""}bg-transparent text-sm outline-none placeholder:text-muted-foreground`}
         />
         {query && (
           <button
@@ -49,7 +51,7 @@ function SearchField({ search }: { search: ReturnType<typeof useSearch> }) {
             aria-label="Clear search"
             title="Clear search"
             onClick={() => setQuery("")}
-            className="flex shrink-0 rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={`flex ${touch ? "size-11 items-center justify-center " : ""}shrink-0 rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50`}
           >
             <XCircle className="size-4" />
           </button>
@@ -60,14 +62,14 @@ function SearchField({ search }: { search: ReturnType<typeof useSearch> }) {
           title="Search options"
           aria-expanded={optionsOpen}
           onClick={() => setOptionsOpen((v) => !v)}
-          className="flex shrink-0 rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={`flex ${touch ? "size-11 items-center justify-center " : ""}shrink-0 rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50`}
         >
           <ChevronDown className={`size-4 transition-transform ${optionsOpen ? "rotate-180" : ""}`} />
         </button>
       </div>
       {optionsOpen && (
         <div className="flex flex-col gap-1 px-1 pt-2 text-sm">
-          <label className="flex items-center gap-2">
+          <label className={`flex ${touch ? "min-h-11 " : ""}items-center gap-2`}>
             <input
               type="checkbox"
               checked={options.matchCase}
@@ -75,7 +77,7 @@ function SearchField({ search }: { search: ReturnType<typeof useSearch> }) {
             />
             Match case
           </label>
-          <label className="flex items-center gap-2">
+          <label className={`flex ${touch ? "min-h-11 " : ""}items-center gap-2`}>
             <input
               type="checkbox"
               checked={options.wholeWords}
@@ -93,9 +95,11 @@ function SearchField({ search }: { search: ReturnType<typeof useSearch> }) {
 function SearchResults({
   search,
   onJump,
+  touch,
 }: {
   search: ReturnType<typeof useSearch>;
   onJump: (cfi: string) => Promise<void>;
+  touch: boolean;
 }) {
   const { reader } = useReaderContext();
   const { query, groups, running, done, error } = search;
@@ -138,7 +142,7 @@ function SearchResults({
               type="button"
               aria-expanded={open}
               onClick={() => toggle(id)}
-              className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5"
+              className={`flex w-full ${touch ? "min-h-11 " : ""}items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5`}
             >
               <Chevron className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1 break-words">{g.label}</span>
@@ -155,7 +159,7 @@ function SearchResults({
                       data-testid="search-card"
                       data-selected={lastClicked === m.cfi || undefined}
                       onClick={() => click(m.cfi)}
-                      className="w-full rounded-lg bg-muted/50 px-2.5 py-2 text-left text-sm leading-snug outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-[selected]:bg-muted dark:bg-white/5 dark:hover:bg-white/10 dark:data-[selected]:bg-white/15"
+                      className={`w-full ${touch ? "min-h-11 " : ""}rounded-lg bg-muted/50 px-2.5 py-2 text-left text-sm leading-snug outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-[selected]:bg-muted dark:bg-white/5 dark:hover:bg-white/10 dark:data-[selected]:bg-white/15`}
                     >
                       {/* foliate's excerpt already carries the leading and trailing ellipses */}
                       <span data-testid="search-before">{m.before}</span>

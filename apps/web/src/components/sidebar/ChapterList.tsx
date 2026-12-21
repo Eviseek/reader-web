@@ -8,9 +8,10 @@ import { useReaderContext } from "../reader/reader-context";
 
 /**
  * The chapters from `book.pageMap.toc` (the same list the footer uses) with their virtual
- * page numbers, and a "Current position" row after the entry the reader is in.
+ * page numbers, and a "Current position" row after the entry the reader is in. `touch` makes
+ * each row at least 44 px tall (mobile).
  */
-export function ChapterList({ onJump }: { onJump: (charOffset: number) => void }) {
+export function ChapterList({ onJump, touch = false }: { onJump: (charOffset: number) => void; touch?: boolean }) {
   const { book, relocate } = useReaderContext();
   const map = book.pageMap;
   const offset = relocate?.charOffset ?? 0;
@@ -46,7 +47,8 @@ export function ChapterList({ onJump }: { onJump: (charOffset: number) => void }
       key="current-position"
       ref={rowRef}
       data-testid="current-position"
-      className="flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-sm font-medium dark:bg-white/10"
+      // Same height as a chapter row, so the list keeps one rhythm.
+      className={`flex items-center gap-2 rounded-md bg-muted px-3 ${touch ? "py-3" : "py-1.5"} text-sm font-medium dark:bg-white/10`}
     >
       <BookOpen className="size-4 shrink-0 text-muted-foreground" />
       <span className="flex-1">Current position</span>
@@ -64,7 +66,7 @@ export function ChapterList({ onJump }: { onJump: (charOffset: number) => void }
               type="button"
               onClick={() => onJump(entry.charOffset)}
               style={{ paddingLeft: 12 + entry.depth * 12 }}
-              className="flex w-full items-baseline gap-3 rounded-md py-1.5 pr-3 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5"
+              className={`flex w-full items-baseline gap-3 rounded-md ${touch ? "py-3" : "py-1.5"} pr-3 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5`}
             >
               <span className="min-w-0 flex-1 break-words">{entry.label}</span>
               <span data-testid="toc-page" className="shrink-0 text-xs tabular-nums text-muted-foreground">

@@ -1,7 +1,8 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { textContrast } from "./contrast";
-import { ANY_COUNT } from "./fixture-facts";
+import { select } from "./book-select";
+import { ANY_COUNT, TRUTH_OFFSET } from "./fixture-facts";
 import { highlightOverlay, readerGoTo } from "./reader-hook";
 
 // The phone layout (#19–#23): below 768 px the reader has its own top and bottom bars, a
@@ -104,6 +105,47 @@ test("every bar control is at least 44×44", async ({ page }) => {
     expect(box.width, name).toBeGreaterThanOrEqual(44);
     expect(box.height, name).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("every control in the contents view is at least 44×44, on every tab and in search", async ({ page }) => {
+  await openPhone(page);
+  // A highlight and a bookmark, so those tabs have rows (and a bookmark has its ✕).
+  await readerGoTo(page, { charOffset: TRUTH_OFFSET });
+  await expect.poll(() => offset(page)).toBeGreaterThan(TRUTH_OFFSET - 3000);
+  await button(page, "Instant Highlight").click();
+  await select(page, "truth universally acknowledged");
+  await expect.poll(async () => (await highlightOverlay(page)).length).toBe(1);
+  await button(page, "Bookmark this page").click();
+  await expect(button(page, "Bookmark this page")).toHaveAttribute("aria-pressed", "true");
+
+  const dialog = contents(page);
+  /** Every button, tab, checkbox row and text field in the contents view is at least 44×44. */
+  const expectTargets = async (where: string, atLeast: number) => {
+    const targets = dialog.locator("button, label, input[type=text]");
+    expect(await targets.count(), where).toBeGreaterThanOrEqual(atLeast);
+    for (const t of await targets.all()) {
+      const box = (await t.boundingBox())!;
+      const name = `${where}: ${(await t.getAttribute("aria-label")) ?? (await t.innerText()).slice(0, 30)}`;
+      expect(box.width, name).toBeGreaterThanOrEqual(44);
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+    }
+  };
+
+  await button(page, "Contents").click();
+  await expect(dialog.getByTestId("toc-entry").first()).toBeVisible();
+  await expectTargets("chapters", 10); // toolbar, ⓘ, chapter rows, tabs
+  await dialog.getByRole("tab", { name: "Highlights" }).click();
+  await expect(dialog.getByTestId("highlight-card")).toHaveCount(1);
+  await expectTargets("highlights", 7);
+  await dialog.getByRole("tab", { name: "Bookmarks" }).click();
+  await expect(dialog.getByTestId("bookmark-entry")).toHaveCount(1);
+  await expectTargets("bookmarks", 8);
+  await dialog.getByRole("button", { name: "Search", exact: true }).click();
+  await dialog.getByRole("searchbox", { name: "Search in book" }).fill("truth universally");
+  await dialog.getByRole("button", { name: "Search options" }).click();
+  await expect(dialog.getByTestId("search-card").first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Clear search" })).toBeVisible();
+  await expectTargets("search", 10); // toolbar, field, clear, options, 2 checkboxes, a group, a card, tabs
 });
 
 test("no x/x count in either bar while they are shown (owner decision 1)", async ({ page }) => {

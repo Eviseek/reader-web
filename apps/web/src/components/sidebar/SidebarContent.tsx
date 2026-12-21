@@ -28,7 +28,8 @@ export const sidebarIconButton = (touch = false) =>
  *
  * `onJump` goes to a position and resolves when it has landed (the caller closes itself, if it
  * does that after a jump). The lists report a failure with a toast; search reports its own.
- * `touch` gives its icon buttons 44 px touch targets (mobile).
+ * `touch` gives every button and row in it a 44 px touch target (mobile, WCAG 2.5.5); without
+ * it the desktop sidebar keeps its compact sizes.
  */
 export function SidebarContent({
   onJump,
@@ -73,14 +74,14 @@ export function SidebarContent({
       </div>
 
       {searchOpen ? (
-        <SearchPanel onJump={onJump} />
+        <SearchPanel onJump={onJump} touch={touch} />
       ) : (
         <>
-          <BookHeader book={book} />
+          <BookHeader book={book} touch={touch} />
           <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
-            {tab === "chapters" && <ChapterList onJump={(charOffset) => jumpReporting({ charOffset })} />}
-            {tab === "highlights" && <HighlightList onJump={jumpReporting} empty={<EmptyPanel>No highlights yet</EmptyPanel>} />}
-            {tab === "bookmarks" && <BookmarkList onJump={jumpReporting} empty={<EmptyPanel>No bookmarks yet</EmptyPanel>} />}
+            {tab === "chapters" && <ChapterList touch={touch} onJump={(charOffset) => jumpReporting({ charOffset })} />}
+            {tab === "highlights" && <HighlightList touch={touch} onJump={jumpReporting} empty={<EmptyPanel>No highlights yet</EmptyPanel>} />}
+            {tab === "bookmarks" && <BookmarkList touch={touch} onJump={jumpReporting} empty={<EmptyPanel>No bookmarks yet</EmptyPanel>} />}
           </div>
         </>
       )}

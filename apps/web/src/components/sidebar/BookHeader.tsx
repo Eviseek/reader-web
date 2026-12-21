@@ -7,8 +7,8 @@ import { Cover, useCoverUrl } from "./Cover";
 import { useChromeHold } from "../reader/use-auto-hide";
 import { BookInfoDialog } from "./BookInfoDialog";
 
-/** Cover thumbnail (38×54), bold title, muted author and the ⓘ button. */
-export function BookHeader({ book }: { book: Book }) {
+/** Cover thumbnail (38×54), bold title, muted author and the ⓘ button (44 px with `touch`). */
+export function BookHeader({ book, touch = false }: { book: Book; touch?: boolean }) {
   const coverUrl = useCoverUrl(book.id);
   const [infoOpen, setInfoOpen] = useState(false);
   // Keep the bars and the overlay sidebar up while the dialog is open (#8).
@@ -25,7 +25,7 @@ export function BookHeader({ book }: { book: Book }) {
         type="button"
         aria-label="Book info"
         onClick={() => setInfoOpen(true)}
-        className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className={`flex ${touch ? "size-11" : "size-7"} shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50`}
       >
         <Info className="size-4" />
       </button>
