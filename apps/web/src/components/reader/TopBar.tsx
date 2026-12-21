@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { tocEntryAt } from "@/lib/reader/toc";
+import { AmbientChapter } from "./Ambient";
 import { AppearanceMenu } from "./AppearanceMenu";
 import { BarZone } from "./BarZone";
 import { BookmarkButton } from "./BookmarkButton";
@@ -26,15 +27,7 @@ export function TopBar() {
       dimmed={sidebar.open && sidebar.overlay}
       onActivity={chrome.poke}
       onHold={(on) => chrome.hold("zone-top", on)}
-      ambient={
-        <div className="flex h-full items-center justify-center px-16">
-          {entry && (
-            <p data-testid="ambient-chapter" className="min-w-0 truncate text-xs text-muted-foreground">
-              {entry.label}
-            </p>
-          )}
-        </div>
-      }
+      ambient={<AmbientChapter label={entry?.label} variant="desktop" />}
     >
       <header data-testid="top-bar" className="flex h-12 items-center gap-2 bg-reading px-2 sm:px-3">
         <Button

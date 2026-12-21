@@ -13,10 +13,13 @@ import { useHighlights } from "@/lib/reader/use-highlights";
 import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@/lib/store/library-store";
 import { useLibraryStore } from "@/lib/store/store-context";
 import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
+import { MobileContents } from "@/components/sidebar/MobileContents";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { jumpMoved, nextReturnPoint, type ReturnPoint } from "@/lib/reader/go-back";
 import { BottomBar } from "./BottomBar";
 import { GoBackPill } from "./GoBackPill";
+import { MobileBottomBar, type MobilePanel } from "./MobileBottomBar";
+import { MobileTopBar } from "./MobileTopBar";
 import { PageBookmarkMarker } from "./PageBookmarkMarker";
 import { ReaderContext, type ReaderContextValue } from "./reader-context";
 import { TopBar } from "./TopBar";
@@ -94,7 +97,7 @@ function Centered({ title, children, alert }: { title?: string; children?: React
   );
 }
 
-/** Below this viewport width the sidebar is always an overlay (global constraints). */
+/** Below this viewport width the reader uses the mobile layout (#19–#23): its own bars, no sidebar. */
 const NARROW_QUERY = "(max-width: 767px)";
 const subscribeNarrow = (cb: () => void) => {
   const mq = window.matchMedia(NARROW_QUERY);
@@ -178,17 +181,33 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const { pages, textSize, font, selectMode, sidebarOpen, sidebarPinned, set: setSettings } = useReaderSettings();
   const narrow = useIsNarrow();
   const sidebarOverlay = narrow || !sidebarPinned;
-  // Narrow screens: always start closed, whatever is saved, and don't overwrite the saved value.
-  const [narrowOpen, setNarrowOpen] = useState(false);
-  const sidebarShown = narrow ? narrowOpen : sidebarOpen;
-  const toggleSidebar = useCallback(
-    () => (narrow ? setNarrowOpen((v) => !v) : setSettings({ sidebarOpen: !sidebarOpen })),
-    [narrow, sidebarOpen, setSettings],
-  );
-  const closeSidebar = useCallback(
-    () => (narrow ? setNarrowOpen(false) : setSettings({ sidebarOpen: false })),
-    [narrow, setSettings],
-  );
+  // On a phone there is no sidebar (the contents view replaces it); the saved value is kept for
+  // wider screens.
+  const sidebarShown = !narrow && sidebarOpen;
+  const toggleSidebar = useCallback(() => setSettings({ sidebarOpen: !sidebarOpen }), [sidebarOpen, setSettings]);
+  const closeSidebar = useCallback(() => setSettings({ sidebarOpen: false }), [setSettings]);
+  // The phone's open bottom-bar panel and full-page contents view: at most one of them is open.
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  const contentsButtonRef = useRef<HTMLButtonElement>(null);
+  const openMobilePanel = useCallback((p: MobilePanel | null) => {
+    setContentsOpen(false);
+    setMobilePanel(p);
+  }, []);
+  const openContents = useCallback(() => {
+    setMobilePanel(null);
+    setContentsOpen(true);
+  }, []);
+  const closeContents = useCallback(() => setContentsOpen(false), []);
+  // Review Focus 1: crossing 768 px (a rotation, a resize) closes them, so nothing is left open
+  // and unreachable on the other side, or reopens on coming back. Adjusted during render, so no
+  // frame shows the other layout with a stale panel.
+  const [wasNarrow, setWasNarrow] = useState(narrow);
+  if (narrow !== wasNarrow) {
+    setWasNarrow(narrow);
+    setMobilePanel(null);
+    setContentsOpen(false);
+  }
   // #18: an overlay sidebar stays mounted while it slides out. Gated on settingsReady, or a
   // sidebar saved as closed would "leave" (slide out) when the saved settings arrive.
   const sidebarPresence = usePresence(settingsReady && sidebarShown, CHROME_MOTION_MS);
@@ -311,6 +330,8 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       await reader.goTo(target); // a failure propagates: no pill, the caller shows its toast
       // Review Focus 1: leave the clicked control, so Space turns the page.
       if (focusBook) bookRef.current?.focus({ preventScroll: true });
+      // #21: no Go back pill on a phone.
+      if (narrow) return;
       // goTo can resolve without moving (foliate drops it while locked). Count a jump only if the
       // position changed, judged by the relocate event, so a no-op shows no pill.
       const after = latest.current;
@@ -319,7 +340,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       pillVisible.current = true;
       setPillKey((k) => (k ?? 0) + 1);
     },
-    [reader],
+    [reader, narrow],
   );
 
   const dismissPill = useCallback(
@@ -352,6 +373,8 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   // #8: the bars (and an overlay sidebar) hide 3 s after the pointer leaves them, unless pinned.
   // Only the bar zones poke it; page-turn keys and the pointer over the page don't.
   const chrome = useAutoHide(!sidebarPinned);
+  // An open panel goes with the bars when they hide (the ✕), and doesn't come back with them.
+  if (!chrome.visible && mobilePanel !== null) setMobilePanel(null);
 
   // When the chrome hides, a mouse-clicked button in a bar or the overlay sidebar still has
   // focus (Chrome and Firefox keep it), and Space would press that invisible button again.
@@ -378,6 +401,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       focusBook,
       sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar, overlay: sidebarOverlay },
       chrome,
+      narrow,
     }),
     [
       book,
@@ -396,6 +420,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       closeSidebar,
       sidebarOverlay,
       chrome,
+      narrow,
     ],
   );
 
@@ -405,16 +430,19 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
         {/* Not before the saved settings are read, or a hidden sidebar would flash open. An overlay
             sidebar slides in and out (#18); a pinned one appears and goes at once, because animating
             the width it takes from the book would re-paginate the book on every frame. */}
-        {sidebarOverlay
-          ? sidebarPresence.mounted && <Sidebar overlay leaving={sidebarPresence.leaving} />
-          : settingsReady && sidebarShown && <Sidebar overlay={false} />}
+        {/* On a phone (narrow) there is no sidebar: ☰ opens the full-page contents view instead. */}
+        {narrow
+          ? null
+          : sidebarOverlay
+            ? sidebarPresence.mounted && <Sidebar overlay leaving={sidebarPresence.leaving} />
+            : settingsReady && sidebarShown && <Sidebar overlay={false} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar />
+          {narrow ? <MobileTopBar /> : <TopBar />}
           <main className="@container relative min-h-0 flex-1">
             {/* tabIndex -1: focusable by jump(), not a Tab stop. */}
             <div ref={bookRef} data-testid="book-area" tabIndex={-1} className="absolute inset-0 outline-none" />
             <PageBookmarkMarker />
-            {pillKey !== null && <GoBackPill key={pillKey} onGoBack={goBack} onDismiss={dismissPill} />}
+            {!narrow && pillKey !== null && <GoBackPill key={pillKey} onGoBack={goBack} onDismiss={dismissPill} />}
             {!reader && !error && (
               <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
             )}
@@ -429,8 +457,19 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
               </div>
             )}
           </main>
-          <BottomBar />
+          {narrow ? (
+            <MobileBottomBar
+              panel={mobilePanel}
+              onPanel={openMobilePanel}
+              contentsOpen={contentsOpen}
+              onContents={openContents}
+              contentsButtonRef={contentsButtonRef}
+            />
+          ) : (
+            <BottomBar />
+          )}
         </div>
+        {narrow && <MobileContents open={contentsOpen} onClose={closeContents} returnFocus={contentsButtonRef} />}
       </div>
     </ReaderContext.Provider>
   );

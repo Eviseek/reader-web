@@ -18,7 +18,7 @@ Technical debt and known issues. Owner UI feedback lives in `docs/feedback/ui-fe
 
 ## Known UI issues (from batch 3)
 
-- [ ] **Top bar is wider than a phone.** At 390×844 the controls need 518 px, so Smaller text, Larger text and Appearance are off-screen. Idea: move the text-size buttons into the Appearance menu on narrow screens.
+- [x] **Top bar is wider than a phone.** At 390×844 the controls need 518 px, so Smaller text, Larger text and Appearance are off-screen. Idea: move the text-size buttons into the Appearance menu on narrow screens. **Done (`ui/18-mobile-bars`): below 768 px the reader has its own mobile top and bottom bars (feedback #19–#20).**
 - [ ] **Go back pill covers text.** With the bottom band gone (#13), the pill sits over the last 1–2 lines for up to 5 s. Lift it, or give it a background so the text under it isn't mistaken for page text.
 - [ ] **Bar tint vs. backdrop.** When the overlay sidebar closes, the two 48 px bar strips lose their dimming at once while the page dimming fades over 200 ms. Pass the sidebar's "leaving" state to the bars' `dimmed`.
 - [ ] **Screens can overlap by about a line.** One screen's `endCharOffset` can be past the next screen's start (measured 30 chars at 390×844, 140 % text). A bookmark in that overlap shows its marker on both screens. Clamp the bookmark window to the next screen's start, or end it at the last fully visible line. Then add the continuity check to `walkScreens`.

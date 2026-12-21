@@ -6,6 +6,7 @@ import { pageOf, pageStartOffset, totalPages } from "@reader/shared";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { tocEntryAt } from "@/lib/reader/toc";
+import { AmbientPage } from "./Ambient";
 import { BarZone } from "./BarZone";
 import { useReaderContext } from "./reader-context";
 
@@ -88,16 +89,8 @@ export function BottomBar() {
       dimmed={sidebar.open && sidebar.overlay}
       onActivity={chrome.poke}
       onHold={(on) => chrome.hold("zone-bottom", on)}
-      ambient={
-        // The same `shown` as the bar's count, so the two never disagree (held slider page too).
-        <div className="flex h-full items-center justify-end px-4 sm:px-5">
-          {relocate && (
-            <p data-testid="ambient-page" className="text-xs tabular-nums text-muted-foreground">
-              {shown}/{total}
-            </p>
-          )}
-        </div>
-      }
+      // The same `shown` as the bar's count, so the two never disagree (held slider page too).
+      ambient={<AmbientPage count={relocate ? `${shown}/${total}` : null} variant="desktop" />}
     >
       <footer data-testid="bottom-bar" className="flex h-12 items-center gap-2 bg-reading px-2 sm:px-3">
         <Button variant="ghost" size="icon" aria-label="Previous page" disabled={!reader} onClick={(e) => turn(prev, e.detail)}>

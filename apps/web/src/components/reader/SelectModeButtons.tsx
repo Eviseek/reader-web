@@ -8,33 +8,45 @@ import { useReaderSettings } from "@/lib/settings";
 import { TOOLBAR_ICON_BUTTON, TOOLBAR_ICON_STROKE } from "./chrome-styles";
 
 type Mode = ReaderSettings["selectMode"];
-const MODES: { id: Mode; label: string; Icon: ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
-  { id: "copy", label: "Instant Copy", Icon: Copy },
-  { id: "highlight", label: "Instant Highlight", Icon: Highlighter },
-];
+const MODES: Record<Mode, { label: string; Icon: ComponentType<{ className?: string; strokeWidth?: number }> }> = {
+  copy: { label: "Instant Copy", Icon: Copy },
+  highlight: { label: "Instant Highlight", Icon: Highlighter },
+};
+/** The desktop top bar's order. The mobile top bar lists Highlight first, as the owner did (#19). */
+const DESKTOP_ORDER: readonly Mode[] = ["copy", "highlight"];
 
 /**
  * What releasing a text selection does: two radio-like toggle buttons, exactly one pressed.
- * Pressing the pressed one changes nothing (there is no "neither" mode).
+ * Pressing the pressed one changes nothing (there is no "neither" mode). `buttonClassName` adds
+ * to each button's classes (the mobile bar makes them 44 px touch targets).
  */
-export function SelectModeButtons() {
+export function SelectModeButtons({
+  order = DESKTOP_ORDER,
+  buttonClassName = "",
+}: {
+  order?: readonly Mode[];
+  buttonClassName?: string;
+}) {
   const { selectMode, set } = useReaderSettings();
   return (
     <div role="group" aria-label="Select mode" className="flex items-center gap-0.5">
-      {MODES.map(({ id, label, Icon }) => (
-        <Button
-          key={id}
-          variant="ghost"
-          size="icon"
-          aria-label={label}
-          aria-pressed={selectMode === id}
-          title={label}
-          className={TOOLBAR_ICON_BUTTON}
-          onClick={() => set({ selectMode: id })}
-        >
-          <Icon strokeWidth={TOOLBAR_ICON_STROKE} />
-        </Button>
-      ))}
+      {order.map((id) => {
+        const { label, Icon } = MODES[id];
+        return (
+          <Button
+            key={id}
+            variant="ghost"
+            size="icon"
+            aria-label={label}
+            aria-pressed={selectMode === id}
+            title={label}
+            className={`${TOOLBAR_ICON_BUTTON} ${buttonClassName}`}
+            onClick={() => set({ selectMode: id })}
+          >
+            <Icon strokeWidth={TOOLBAR_ICON_STROKE} />
+          </Button>
+        );
+      })}
     </div>
   );
 }

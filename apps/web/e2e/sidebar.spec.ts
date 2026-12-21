@@ -306,27 +306,30 @@ test("opening and closing the pinned sidebar resizes the text area (two-page rul
   await expect.poll(() => columnCount(page)).toBe("2");
 });
 
-test("below 768 px the sidebar starts closed even if saved as open, and the saved value is kept", async ({ page }) => {
+// Below 768 px the phone layout has no sidebar: ☰ "Contents" opens a full-page view instead
+// (#20, mobile.spec.ts). These replace the old narrow overlay-sidebar tests.
+test("below 768 px there is no sidebar even if saved as open, and the saved value is kept", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 800 });
   await page.addInitScript(() =>
     localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true }, version: 0 })),
   );
   await openPride(page);
-  await expect(sidebar(page)).toBeHidden();
-  await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  await expect(sidebar(page)).toBeVisible();
-  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+  await expect(sidebar(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Toggle sidebar" })).toHaveCount(0);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reader-settings-v1") ?? "{}").state.sidebarOpen);
   expect(saved).toBe(true);
+  // Wider again, the saved open sidebar is back.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(sidebar(page)).toBeVisible();
 });
 
-test("below 768 px the sidebar is an overlay with a backdrop", async ({ page }) => {
+test("below 768 px Contents replaces the overlay sidebar: a full-page view, no backdrop", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await openPride(page);
-  await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
-  await page.getByTestId("sidebar-backdrop").click({ position: { x: 560, y: 400 } });
-  await expect(sidebar(page)).toBeHidden();
+  await page.getByRole("button", { name: "Contents", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Contents" })).toBeVisible();
+  await expect(page.getByTestId("sidebar-backdrop")).toHaveCount(0);
+  await expect(sidebar(page)).toHaveCount(0);
 });
 
 test("the Highlights and Bookmarks tabs show quiet placeholders", async ({ page }) => {

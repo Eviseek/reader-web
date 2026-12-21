@@ -348,7 +348,9 @@ test("settings survive a reload", async ({ page }) => {
 });
 
 test("a narrow window always shows one page", async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 800 });
+  // 800 px: under the 900 px two-page rule but still the desktop layout, which has the 1/2 pages
+  // buttons. (Below 768 px is the phone layout, without them: mobile.spec.ts checks one page there.)
+  await page.setViewportSize({ width: 800, height: 800 });
   await openBook(page);
   // The user's choice stays "2 pages", but the effective layout is 1.
   await expect(page.getByRole("button", { name: "2 pages" })).toHaveAttribute("aria-pressed", "true");
