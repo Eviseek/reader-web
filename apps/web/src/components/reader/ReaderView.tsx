@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import type { Book, ReadingProgress } from "@reader/shared";
 import { createReader, type Appearance, type BookInfo, type Reader, type RelocateEvent } from "@/lib/reader/reader";
 import { importErrorMessage } from "@/lib/reader/import-messages";
+import { useHighlights } from "@/lib/reader/use-highlights";
 import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@/lib/store/library-store";
 import { useLibraryStore } from "@/lib/store/store-context";
 import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
@@ -142,12 +144,24 @@ function useProgressSaver(store: LibraryStore, bookId: string) {
   return schedule;
 }
 
+/** Instant Copy: copies the selected text; the toast says whether it worked (Review Focus 4). */
+async function copySelection(text: string): Promise<void> {
+  try {
+    // navigator.clipboard is missing outside secure contexts; that throws here too.
+    await navigator.clipboard.writeText(text);
+    toast("Copied", { duration: 1500 });
+  } catch {
+    // Denied permission or no clipboard API: an expected outcome, reported by the toast.
+    toast.error("Couldn't copy");
+  }
+}
+
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 function ReaderScreen({ book, file, progress, store }: Loaded & { store: LibraryStore }) {
   const settingsReady = useSettingsHydrated();
-  const { pages, textSize, font, sidebarOpen, sidebarPinned, set: setSettings } = useReaderSettings();
+  const { pages, textSize, font, selectMode, sidebarOpen, sidebarPinned, set: setSettings } = useReaderSettings();
   const narrow = useIsNarrow();
   const sidebarOverlay = narrow || !sidebarPinned;
   // Narrow screens: always start closed, whatever is saved, and don't overwrite the saved value.
@@ -171,6 +185,20 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const [relocate, setRelocate] = useState<RelocateEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saveProgress = useProgressSaver(store, book.id);
+  const { highlights, applySelection } = useHighlights(book.id, reader);
+
+  // What releasing a selection does: copy or highlight (the select-mode menu), then deselect.
+  const selectModeRef = useRef(selectMode);
+  useEffect(() => {
+    selectModeRef.current = selectMode;
+  }, [selectMode]);
+  useEffect(() => {
+    if (!reader) return;
+    return reader.on("selection", (e) => {
+      const action = selectModeRef.current === "copy" ? copySelection(e.text) : applySelection(e);
+      void action.finally(() => reader.clearSelection());
+    });
+  }, [reader, applySelection]);
 
   // The user's choice is kept as set; narrow reading areas still get one page.
   const effectivePages: 1 | 2 = pages === 2 && (areaWidth ?? 0) >= TWO_PAGE_MIN_WIDTH ? 2 : 1;
@@ -253,8 +281,15 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   }, [next, prev]);
 
   const value = useMemo<ReaderContextValue>(
-    () => ({ book, reader, info, relocate, sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar } }),
-    [book, reader, info, relocate, sidebarShown, toggleSidebar, closeSidebar],
+    () => ({
+      book,
+      reader,
+      info,
+      relocate,
+      highlights,
+      sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar },
+    }),
+    [book, reader, info, relocate, highlights, sidebarShown, toggleSidebar, closeSidebar],
   );
 
   return (

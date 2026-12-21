@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizedText, offsetOfElement, offsetOfPoint, rangeFromOffsets } from "./text-offsets";
+import { normalizedText, offsetOfElement, offsetOfPoint, rangeFromOffsets, trimSpan } from "./text-offsets";
 
 const html = (body: string) =>
   new DOMParser().parseFromString(`<!DOCTYPE html><html><head><title>t</title></head><body>${body}</body></html>`, "text/html");
@@ -93,5 +93,41 @@ describe("text offsets (edge cases)", () => {
     expect(normalizedText(doc)).toBe("Hello world");
     expect(offsetOfElement(doc, "x")).toBe(0);
     expect(rangeFromOffsets(doc, 6, 11).toString()).toBe("world");
+  });
+});
+
+describe("trimSpan (selection trim and clamp)", () => {
+  const text = "It is a truth universally acknowledged";
+
+  it("keeps a span that has no edge whitespace", () => {
+    expect(trimSpan(text, 8, 13, text.length)).toEqual({ start: 8, end: 13 });
+  });
+
+  it("drops leading and trailing whitespace", () => {
+    // " truth " → "truth"
+    expect(trimSpan(text, 7, 14, text.length)).toEqual({ start: 8, end: 13 });
+  });
+
+  it("returns null for a whitespace-only span", () => {
+    expect(trimSpan(text, 7, 8, text.length)).toBeNull();
+    expect(trimSpan("a   \u00a0 b", 1, 6, 9)).toBeNull();
+  });
+
+  it("returns null for an empty span", () => {
+    expect(trimSpan(text, 5, 5, text.length)).toBeNull();
+  });
+
+  it("clamps the end to the section length", () => {
+    // The selection's end point is past this section's text (e.g. it ran into the next one).
+    expect(trimSpan("abc def", 4, 99, 7)).toEqual({ start: 4, end: 7 });
+  });
+
+  it("clamps the start to the clamped end, so a span past the section is empty", () => {
+    expect(trimSpan("abc", 10, 20, 3)).toBeNull();
+  });
+
+  it("clamps to the limit before trimming", () => {
+    // The limit cuts the span at "a" + space; the trailing space is then trimmed.
+    expect(trimSpan("ab cd", 0, 5, 3)).toEqual({ start: 0, end: 2 });
   });
 });

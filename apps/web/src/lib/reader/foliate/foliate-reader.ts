@@ -1,4 +1,4 @@
-import { sectionIndexOf, type Highlight, type Locator, type PageMap } from "@reader/shared";
+import { sectionIndexOf, type Highlight, type Locator, type PageMap, type Span } from "@reader/shared";
 // Side effect: registers the <foliate-view> custom element (and, lazily, <foliate-paginator>).
 import "../../../../vendor/foliate-js/view.js";
 import { Overlayer as OverlayerJs } from "../../../../vendor/foliate-js/overlayer.js";
@@ -10,9 +10,11 @@ import type {
   SearchGroup,
   SearchOptions,
   SelectionEvent,
+  SpanDescription,
 } from "../reader";
-import { normalizedText, offsetOfPoint, rangeFromOffsets } from "../text-offsets";
+import { normalizedText, offsetOfPoint, rangeFromOffsets, trimSpan } from "../text-offsets";
 import type { DrawAnnotationDetail, DrawFn, FoliateBook, FoliateView, RelocateDetail } from "./foliate-types";
+import type { ReaderTestHook } from "../test-hook";
 import { openEpub } from "./load-book";
 import { bookMetadata } from "./metadata";
 import { flattenToc } from "./page-map";
@@ -26,6 +28,11 @@ const CONTEXT_CHARS = 40;
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
 
+/** What a drawn highlight covers, for the e2e test hook (Review Focus 2). */
+type DrawnOverlay = { range: Range; element: SVGElement };
+/** Install window.__readerTest (see ../test-hook.ts) outside production builds. */
+const TEST_HOOK = process.env.NODE_ENV !== "production";
+
 type Handlers = { relocate: Set<(e: RelocateEvent) => void>; selection: Set<(e: SelectionEvent) => void> };
 
 export class FoliateReader implements Reader {
@@ -38,6 +45,11 @@ export class FoliateReader implements Reader {
   private highlights: Highlight[] = [];
   /** cfi → highlight, for annotations drawn in the currently loaded section. */
   private drawn = new Map<string, Highlight>();
+  /** cfi → the range and SVG drawn for it; only kept for the test hook. */
+  private drawnOverlay = new Map<string, DrawnOverlay>();
+  private testHook: ReaderTestHook | null = null;
+  /** The selection last emitted, until it is cleared, so it isn't handled twice. */
+  private lastEmitted: { doc: Document; start: number; end: number } | null = null;
   private searchGeneration = 0;
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
   private handlers: Handlers = { relocate: new Set(), selection: new Set() };
@@ -66,14 +78,23 @@ export class FoliateReader implements Reader {
     view.addEventListener("create-overlay", () => {
       // The overlayer is attached right after this event returns; draw on the next microtask.
       this.drawn.clear();
+      this.drawnOverlay.clear();
       queueMicrotask(() => this.drawHighlights());
     });
     view.addEventListener("draw-annotation", (e) => {
-      const { draw, annotation } = (e as CustomEvent<DrawAnnotationDetail>).detail;
-      if (this.drawn.has(annotation.value)) draw(Overlayer.highlight, { color: HIGHLIGHT[this.appearance.theme].color });
+      const { draw, annotation, range } = (e as CustomEvent<DrawAnnotationDetail>).detail;
+      if (!this.drawn.has(annotation.value)) return;
+      const highlight: DrawFn = (rects, options) => {
+        const element = Overlayer.highlight(rects, options);
+        // The overlayer calls this again on every redraw (layout change), so it stays current.
+        if (TEST_HOOK) this.drawnOverlay.set(annotation.value, { range, element });
+        return element;
+      };
+      draw(highlight, { color: HIGHLIGHT[this.appearance.theme].color });
     });
 
     this.container?.append(view);
+    if (TEST_HOOK) this.installTestHook();
     await view.open(book);
     view.renderer.setAttribute("flow", "paginated");
     this.applyLayout();
@@ -108,6 +129,9 @@ export class FoliateReader implements Reader {
     this.pageMap = null;
     this.highlights = []; // a reused reader must not draw the previous book's spans
     this.drawn.clear();
+    this.drawnOverlay.clear();
+    if (this.testHook && window.__readerTest === this.testHook) delete window.__readerTest;
+    this.testHook = null;
   }
 
   async goTo(target: Locator | { charOffset: number } | { href: string } | { cfi: string }): Promise<void> {
@@ -153,7 +177,40 @@ export class FoliateReader implements Reader {
     this.drawHighlights();
   }
 
+  describeSpan(span: Span): SpanDescription | null {
+    // Callers fall back to text they already have, so any failure here is just "unknown".
+    try {
+      return this.describeLoadedSpan(span);
+    } catch (e) {
+      console.warn("describeSpan failed", e);
+      return null;
+    }
+  }
+
+  private describeLoadedSpan(span: Span): SpanDescription | null {
+    const view = this.view;
+    const map = this.pageMap;
+    if (!view || !map || span.start >= span.end) return null;
+    const loaded = new Map(view.renderer.getContents().map((c) => [c.index, c.doc]));
+    const parts: string[] = [];
+    let first: { doc: Document; index: number; start: number; end: number } | null = null;
+    for (let index = 0; index < map.sections.length; index++) {
+      const s = map.sections[index];
+      const start = Math.max(span.start, s.firstChar) - s.firstChar;
+      const end = Math.min(span.end, s.firstChar + s.charCount) - s.firstChar;
+      if (end <= start) continue;
+      const doc = loaded.get(index);
+      if (!doc) return null; // part of the span is in a section that isn't loaded
+      parts.push(normalizedText(doc).slice(start, end));
+      first ??= { doc, index, start, end };
+    }
+    if (!first) return null;
+    // Sections are separate blocks, so their texts are joined with a space.
+    return { text: parts.join(" "), locator: this.locatorFor(first.doc, first.index, first.start, first.end) };
+  }
+
   clearSelection(): void {
+    this.lastEmitted = null;
     this.view?.deselect();
   }
 
@@ -272,6 +329,7 @@ export class FoliateReader implements Reader {
     if (!view || !cur?.overlayer) return;
     for (const cfi of this.drawn.keys()) void view.deleteAnnotation({ value: cfi });
     this.drawn.clear();
+    this.drawnOverlay.clear();
     const { firstChar, charCount } = cur.section;
     for (const h of this.highlights) {
       const start = h.span.start - firstChar;
@@ -339,34 +397,80 @@ export class FoliateReader implements Reader {
     const view = this.view;
     const section = this.pageMap?.sections[index];
     const sel = doc.getSelection();
-    if (!view || !section || !sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+    if (!view || !section || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      this.lastEmitted = null;
+      return;
+    }
     const range = sel.getRangeAt(0);
-    const text = normalizedText(doc);
-    // Clamp to the section's page-map range so a span never spills into the next section.
-    let end = Math.min(offsetOfPoint(doc, range.endContainer, range.endOffset), section.charCount);
-    let start = Math.min(offsetOfPoint(doc, range.startContainer, range.startOffset), end);
-    while (start < end && isSpace(text[start])) start++;
-    while (end > start && isSpace(text[end - 1])) end--;
-    if (start >= end) return; // whitespace-only selection (Review Focus 4)
-    const selected = text.slice(start, end);
-    const map = this.pageMap!;
-    const absStart = section.firstChar + start;
+    // Clamp to the section's page-map range so a span never spills into the next section, and
+    // trim edge whitespace. A whitespace-only selection gives null (Review Focus 4).
+    const local = trimSpan(
+      normalizedText(doc),
+      offsetOfPoint(doc, range.startContainer, range.startOffset),
+      offsetOfPoint(doc, range.endContainer, range.endOffset),
+      section.charCount,
+    );
+    if (!local) return;
+    // Another pointerup or Shift keyup while the same selection is still up (it is cleared only
+    // after the action finishes) must not apply it again: in Highlight mode that would undo it.
+    const last = this.lastEmitted;
+    if (last && last.doc === doc && last.start === local.start && last.end === local.end) return;
+    this.lastEmitted = { doc, ...local };
+    const locator = this.locatorFor(doc, index, local.start, local.end);
     const event: SelectionEvent = {
-      span: { start: absStart, end: section.firstChar + end },
-      text: selected,
-      locator: {
-        href: section.href,
-        progression: section.charCount ? start / section.charCount : 0,
-        totalProgression: map.totalChars ? absStart / map.totalChars : 0,
-        cfi: view.getCFI(index, rangeFromOffsets(doc, start, end)),
-        text: {
-          before: text.slice(Math.max(0, start - CONTEXT_CHARS), start),
-          highlight: selected,
-          after: text.slice(end, end + CONTEXT_CHARS),
-        },
-      },
+      span: { start: section.firstChar + local.start, end: section.firstChar + local.end },
+      text: locator.text?.highlight ?? "",
+      locator,
     };
     for (const h of this.handlers.selection) h(event);
+  }
+
+  /** Locator for the local span [start, end) of a loaded section: its CFI range plus context text. */
+  private locatorFor(doc: Document, index: number, start: number, end: number): Locator {
+    const view = this.view!;
+    const map = this.pageMap!;
+    const section = map.sections[index];
+    const text = normalizedText(doc);
+    const absStart = section.firstChar + start;
+    return {
+      href: section.href,
+      progression: section.charCount ? start / section.charCount : 0,
+      totalProgression: map.totalChars ? absStart / map.totalChars : 0,
+      cfi: view.getCFI(index, rangeFromOffsets(doc, start, end)),
+      text: {
+        before: text.slice(Math.max(0, start - CONTEXT_CHARS), start),
+        highlight: text.slice(start, end),
+        after: text.slice(end, end + CONTEXT_CHARS),
+      },
+    };
+  }
+
+  private installTestHook(): void {
+    const hook: ReaderTestHook = {
+      goTo: (target) => this.goTo(target),
+      highlightOverlay: () => {
+        const viewBox = this.view?.getBoundingClientRect();
+        return [...this.drawnOverlay.values()].map(({ range, element }) => {
+          const live = Array.from(range.getClientRects()).map((r) => [r.left, r.top, r.width, r.height]);
+          const drawn = Array.from(element.querySelectorAll("rect")).map((r) =>
+            ["x", "y", "width", "height"].map((a) => Number(r.getAttribute(a))),
+          );
+          // Client rects are in the iframe's coordinates; shift them into the page's.
+          const frame = range.startContainer.ownerDocument?.defaultView?.frameElement?.getBoundingClientRect();
+          const visible =
+            !!viewBox &&
+            !!frame &&
+            live.some(([x, y, w, h]) => {
+              const cx = frame.left + x + w / 2;
+              const cy = frame.top + y + h / 2;
+              return cx >= viewBox.left && cx <= viewBox.right && cy >= viewBox.top && cy <= viewBox.bottom;
+            });
+          return { text: range.toString(), drawn, live, visible };
+        });
+      },
+    };
+    this.testHook = hook;
+    window.__readerTest = hook;
   }
 
   private async goToOffset(charOffset: number, knownIndex?: number): Promise<void> {
