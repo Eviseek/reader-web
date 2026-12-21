@@ -8,7 +8,7 @@ import { AppearanceMenu } from "./AppearanceMenu";
 import { BarZone } from "./BarZone";
 import { BookmarkButton } from "./BookmarkButton";
 import { LayoutControls } from "./LayoutControls";
-import { SelectModeMenu } from "./SelectModeMenu";
+import { SelectModeButtons } from "./SelectModeButtons";
 import { useReaderContext } from "./reader-context";
 
 /**
@@ -57,7 +57,7 @@ export function TopBar() {
 
         <div data-slot="reader-actions" className="flex items-center gap-0.5">
           <BookmarkButton />
-          <SelectModeMenu />
+          <SelectModeButtons />
         </div>
 
         <LayoutControls />

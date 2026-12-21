@@ -4,7 +4,7 @@ import { Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isPageBookmarked } from "@/lib/reader/bookmarks";
 import { useReaderContext } from "./reader-context";
-import { TOOLBAR_ICON_BUTTON, TOOLBAR_ICON_STROKE } from "./SelectModeMenu";
+import { TOOLBAR_ICON_BUTTON, TOOLBAR_ICON_STROKE } from "./chrome-styles";
 
 /** Toggles a bookmark on the current page: outline normally, filled when the page is bookmarked. */
 export function BookmarkButton() {
