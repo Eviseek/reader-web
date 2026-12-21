@@ -316,7 +316,6 @@ test.describe("slide (#18)", () => {
       expect(await sidebar(page).evaluate((el) => el.contains(document.activeElement) && document.activeElement !== el)).toBe(true);
       await page.keyboard.press(how === "Escape" ? "Escape" : "Enter");
       await expect(sidebar(page)).toHaveCount(0);
-      console.log("activeElement after close:", await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
       await expect(page.getByTestId("book-area")).toBeFocused();
       const from = await currentPage(page);
       await expect(async () => {
