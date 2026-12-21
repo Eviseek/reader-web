@@ -30,11 +30,11 @@ Collected after Phase 1 (PRs #1–#13). Items #1–#12 are done (PRs #14–#22; 
     These buttons live in the bottom bar, so they don't conflict with #1, which removes the large arrows beside the page.
 
 
-## Batch 3 (owner, 2026-12-18) — to do, not started
+## Batch 3 (owner, 2026-12-18) — done
 
-13. **Taller reading area.** Use more of the screen height for the page. The text should run right up to the top and bottom bars, so the page visibly gets cut off where the bars are.
-14. **Bigger bookmark marker.** Make the on-page bookmark marker (#11) 1.5× its current size.
-15. **Page counting sometimes skips a page.** This is a bug. Open questions before debugging:
+13. **Taller reading area.** Use more of the screen height for the page. The text should run right up to the top and bottom bars, so the page visibly gets cut off where the bars are. **Done (PR #23).**
+14. **Bigger bookmark marker.** Make the on-page bookmark marker (#11) 1.5× its current size. **Done (PR #24).**
+15. **Page counting sometimes skips a page.** This is a bug. Open questions before debugging: **Done (PR #25 and PR #26).**
     - Where does it skip: in the bottom-bar count, the hidden-mode `8/500`, or both?
     - Does it happen in 1-page mode, 2-page mode, or both?
     - Is it on arrow, Space or Page keys, or after a slider or sidebar jump?
@@ -54,6 +54,6 @@ Collected after Phase 1 (PRs #1–#13). Items #1–#12 are done (PRs #14–#22; 
       - Measure how many characters a screen holds at 1260×766 and at a large window, to see whether skips remain.
       - Bump `PAGE_MAP_VERSION` so cached page maps rebuild.
       - Check the "bookmarked on this page" window in `bookmarks.ts` and the CLAUDE.md fixture numbers (489 pages, page 20).
-16. **Clearer chapter groups in the Bookmarks tab.** Give the chapter header (for example "Chapter I.") a different colour, and add a small divider between groups. Together these make it obvious which bookmarks belong to one chapter.
-17. **Copy and highlight as separate buttons.** Split the select-mode choice, today hidden in a dropdown list, into two buttons of their own in the top bar: one for copy and one for the marker (highlight).
-18. **Slide animation for the bars and the sidebar.** The top and bottom bars slide in and out smoothly when they show or hide, instead of only fading. The sidebar gets the same treatment. Respect `prefers-reduced-motion`.
+16. **Clearer chapter groups in the Bookmarks tab.** Give the chapter header (for example "Chapter I.") a different colour, and add a small divider between groups. Together these make it obvious which bookmarks belong to one chapter. **Done (PR #27).**
+17. **Copy and highlight as separate buttons.** Split the select-mode choice, today hidden in a dropdown list, into two buttons of their own in the top bar: one for copy and one for the marker (highlight). **Done (PR #28).**
+18. **Slide animation for the bars and the sidebar.** The top and bottom bars slide in and out smoothly when they show or hide, instead of only fading. The sidebar gets the same treatment. Respect `prefers-reduced-motion`. **Done (PR #29).**

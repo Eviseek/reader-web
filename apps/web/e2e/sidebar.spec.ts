@@ -206,9 +206,13 @@ test.describe("slide (#18)", () => {
 
   test("overlay sidebar slides out and unmounts", async ({ page }) => {
     await openOverlay(page);
-    await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
-    // At once: still there, but inert while it slides away.
-    expect(await sidebar(page).evaluate((el) => el.hasAttribute("inert"))).toBe(true);
+    // One round trip: click, then read after a microtask. A separate read could land after the 200 ms slide.
+    const inert = await page.evaluate(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+      await Promise.resolve();
+      return document.querySelector('[data-testid=sidebar]')?.hasAttribute("inert");
+    });
+    expect(inert, "inert at once, while it slides away").toBe(true);
     await expect(sidebar(page)).toHaveCount(0, { timeout: 1000 });
   });
 

@@ -6,8 +6,8 @@ import { ANY_COUNT, TOTAL_PAGES, TRUTH_PAGE } from "./fixture-facts";
 import { extremes } from "./pixels";
 
 // One browser context, one story: the whole of Phase 1, as a user would use it. It uses only the
-// UI (no window.__readerTest), so it also runs against `next build && next start` (E2E_PROD=1).
-// Fixture facts (fixture-facts.md): "Chapter I." opens on virtual page 15 of 367.
+// UI and the test hook only optionally, so it also runs against `next build && next start` (E2E_PROD=1).
+// Fixture facts (e2e/fixture-facts.ts): "Chapter I." opens on virtual page 15 of 367.
 const PHRASE = "truth universally acknowledged";
 const MERGED = "truth universally acknowledged, that a single";
 
@@ -125,6 +125,22 @@ async function textBox(page: Page, text: string) {
   throw new Error(`"${text}" is not on screen`);
 }
 
+/** Where the book iframe and the two bar zones are on screen (the zones are fixed, whether or not the bars show). */
+const bandRects = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+    const frame = view?.renderer?.getContents()[0]?.doc.defaultView?.frameElement;
+    const rect = (el: Element | null | undefined) => {
+      const r = el?.getBoundingClientRect();
+      return r ? { top: r.top, bottom: r.bottom } : null;
+    };
+    return {
+      frame: rect(frame),
+      top: rect(document.querySelector('[data-testid="bar-zone-top"]')),
+      bottom: rect(document.querySelector('[data-testid="bar-zone-bottom"]')),
+    };
+  });
+
 test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async ({ page, context }) => {
   test.setTimeout(120_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -154,6 +170,15 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await turnPage(page);
   await page.screenshot({ path: shot("2-two-pages") });
 
+  // 2a. (#13) The page is taller: the book's frame runs from the top bar to the bottom bar, so the
+  // text is cut off where the bars are (no margin band above or below).
+  await expect(async () => {
+    const r = await bandRects(page);
+    expect(r.frame && r.top && r.bottom).toBeTruthy();
+    expect(Math.abs(r.frame!.top - r.top!.bottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.bottom!.top - r.frame!.bottom)).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5_000 });
+
   // 2b. Space and ArrowDown turn pages too; the bottom bar's slider scrubs, and Go back undoes it.
   await pressUntilNext(page, "Space");
   await pressUntilNext(page, "ArrowDown");
@@ -180,6 +205,10 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await page.screenshot({ path: shot("3-dark-literata") });
 
   // 4. Highlight, split, merge (spec 3.1). Back to Chapter I first, so the phrase is on screen.
+  // (#17) The two mode buttons replace the old Select mode menu; Instant Highlight is the default.
+  await expect(page.getByRole("button", { name: "Select mode" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Instant Highlight" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Instant Copy" })).toHaveAttribute("aria-pressed", "false");
   await goToChapterI(page);
   await tab(page, "Highlights").click();
   const texts = page.getByTestId("highlight-text");
@@ -200,6 +229,7 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
 
   // 5. Copy mode: copies, shows "Copied", makes no highlight.
   await setSelectMode(page, "Instant Copy");
+  await expect(page.getByRole("button", { name: "Instant Highlight" })).toHaveAttribute("aria-pressed", "false"); // one at a time
   await select(page, "single man in possession");
   await expect(page.getByText("Copied", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("single man in possession");
@@ -207,13 +237,21 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await page.screenshot({ path: shot("5-copied") });
 
   // 6. Bookmark this page.
-  const screen = (await page.evaluate(() => window.__readerTest?.relocate()))!;
+  // The test hook is compiled out of a production build, so there `screen` is undefined and the
+  // two checks that compare with it are skipped (the rest of the step still runs).
+  const screen = await page.evaluate(() => window.__readerTest?.relocate());
   await page.getByTestId("bookmark-toggle").click();
   await expect(page.getByTestId("bookmark-toggle")).toHaveAttribute("aria-pressed", "true");
   await tab(page, "Bookmarks").click();
   await expect(page.getByTestId("bookmark-entry")).toHaveCount(1);
   await expect(page.getByTestId("page-bookmark-marker")).toBeVisible();
   await expect(page.getByTestId("bookmark-group")).toHaveCount(1);
+  // (#14) At 1800 px wide the marker is 48 px (24 px below the sm breakpoint).
+  const markerBox = (await page.getByTestId("page-bookmark-marker").locator("svg").boundingBox())!;
+  expect(Math.abs(markerBox.width - 48)).toBeLessThanOrEqual(1);
+  expect(Math.abs(markerBox.height - 48)).toBeLessThanOrEqual(1);
+  // (#16) The chapter heading has its own colour (dark theme: #fdba74).
+  await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveCSS("color", "rgb(253, 186, 116)");
   // The bookmark is filed under the TOC entry that holds its first visible char. A jump to
   // "Chapter I." shows the screen that contains the heading, which can start a little before it (on
   // the title page), so the label depends on layout. Derive it, and check the offset is within one
@@ -222,9 +260,11 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   const entry = [...saved.toc].reverse().find((e) => e.charOffset <= saved.charOffset)!;
   await expect(page.getByTestId("bookmark-group").locator("h3")).toHaveText([entry.label]);
   const chapterI = saved.toc.find((e) => e.label === "Chapter I.")!;
-  expect(saved.charOffset).toBe(screen.charOffset);
   expect(chapterI.charOffset - saved.charOffset).toBeGreaterThanOrEqual(0);
-  expect(chapterI.charOffset - saved.charOffset).toBeLessThan(screen.endCharOffset - screen.charOffset);
+  if (screen) {
+    expect(saved.charOffset).toBe(screen.charOffset);
+    expect(chapterI.charOffset - saved.charOffset).toBeLessThan(screen.endCharOffset - screen.charOffset);
+  }
   await tabsSettled(page);
   await page.screenshot({ path: shot("6-bookmark") });
 
@@ -282,4 +322,48 @@ test("Phase 1 walkthrough: import, read, style, annotate, search, reload", async
   await expect.poll(() => shown("ambient-page")).toBe(1);
   await expect(page.getByTestId("ambient-page")).toHaveText(ANY_COUNT);
   await page.screenshot({ path: shot("9-bars-hidden") });
+
+  // 9b. (#18) The bars slid out of their zones (up 48 px, down 48 px) instead of only fading.
+  const zones = { top: (await page.getByTestId("bar-zone-top").boundingBox())!, bottom: (await page.getByTestId("bar-zone-bottom").boundingBox())! };
+  for (const edge of ["top", "bottom"] as const) {
+    const layer = (await page.getByTestId(`bar-layer-${edge}`).boundingBox())!;
+    expect(layer.y - zones[edge].y, edge).toBe(edge === "top" ? -48 : 48);
+  }
+  // The overlay sidebar slides away: inert at once, unmounted after the 200 ms slide. (It is not a
+  // transitionend wait: that never fires under reduced motion or in a hidden tab.)
+  // Unpinned in step 9: the overlay sidebar auto-hid with the bars; moving into the top zone brings the chrome back.
+  await page.mouse.move(900, 10);
+  await expect.poll(() => shown("sidebar")).toBe(1);
+  // One round trip: click, then read after a microtask. A separate read could land after the 200 ms slide.
+  const inert = await page.evaluate(async () => {
+    document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+    await Promise.resolve();
+    return document.querySelector('[data-testid=sidebar]')?.hasAttribute("inert");
+  });
+  expect(inert, "inert at once, while it slides away").toBe(true);
+  await expect(sidebar(page)).toHaveCount(0, { timeout: 1_000 });
+
+  // 10. (#15) The count only ever rises by 0 or 1 over 20 turns. That needs screens that hold under
+  // 2000 chars, so this step uses 390x844 with 140% text (as page-count.spec's strict test does).
+  // At the walkthrough's own 1800x900 in two pages a screen holds far more, and the count can jump by more.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("reader-settings-v1")!);
+    saved.state = { ...saved.state, pages: 1, textSize: 140, sidebarOpen: false };
+    localStorage.setItem("reader-settings-v1", JSON.stringify(saved));
+  });
+  await page.reload();
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
+  await page.mouse.move(195, 400);
+  await page.waitForTimeout(700);
+  const counts = [await currentPage(page)];
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(700); // foliate drops a press while a turn is in flight, so one turn at a time
+    counts.push(await currentPage(page));
+  }
+  const steps = counts.slice(1).map((c, i) => c - counts[i]);
+  expect(steps.filter((d) => d !== 0 && d !== 1), `count steps ${steps.join(",")}`).toEqual([]);
+  expect(counts[20] - counts[0], "the walk really moved").toBeGreaterThanOrEqual(5);
+  await page.screenshot({ path: shot("10-count-390") });
 });

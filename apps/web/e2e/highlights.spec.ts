@@ -7,7 +7,7 @@ import { extremes } from "./pixels";
 import { highlightOverlay, readerGoTo } from "./reader-hook";
 
 // Fixture facts: "truth universally acknowledged" is in section 1 at absolute offset 29959,
-// on virtual page 15, right after the "Chapter I." heading (fixture-facts.md).
+// on virtual page 15, right after the "Chapter I." heading (e2e/fixture-facts.ts).
 const PHRASE = "truth universally acknowledged";
 const PHRASE_OFFSET = TRUTH_OFFSET;
 const META = `Chapter I. · p. ${TRUTH_PAGE}`;

@@ -253,6 +253,16 @@ async function coveredChars(page: Page, r: { x: number; y: number; width: number
     const doc = view!.renderer!.getContents()[0].doc;
     const f = doc.defaultView!.frameElement!.getBoundingClientRect();
     const hits: { top: number; width: number; ch: string }[] = [];
+    // Only glyphs that are really on screen. A 1-page layout keeps the neighbouring columns in the
+    // same document, and the paginator hides them by clipping: so intersect the rects of every
+    // clipping ancestor of the frame (iframe, its wrapper, #container, #top).
+    let clip = { l: -Infinity, t: -Infinity, r: Infinity, b: Infinity };
+    for (let e: Element | null = doc.defaultView!.frameElement; e; e = e.parentElement) {
+      if (getComputedStyle(e).overflowX === "visible") continue;
+      const b = e.getBoundingClientRect();
+      clip = { l: Math.max(clip.l, b.left), t: Math.max(clip.t, b.top), r: Math.min(clip.r, b.right), b: Math.min(clip.b, b.bottom) };
+    }
+    const inFrame = (q: DOMRect) => f.x + q.left >= clip.l - 1 && f.x + q.right <= clip.r + 1 && f.y + q.top >= clip.t - 1 && f.y + q.bottom <= clip.b + 1;
     const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
     const range = doc.createRange();
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -268,7 +278,7 @@ async function coveredChars(page: Page, r: { x: number; y: number; width: number
         for (const q of range.getClientRects()) {
           const w = Math.min(f.x + q.right, r.x + r.width) - Math.max(f.x + q.left, r.x);
           const h = Math.min(f.y + q.bottom, r.y + r.height) - Math.max(f.y + q.top, r.y);
-          if (w > 0 && h > 0 && t.data[i].trim()) hits.push({ top: Math.round(q.top), width: Math.round(w), ch: t.data[i] });
+          if (w > 0 && h > 0 && inFrame(q) && t.data[i].trim()) hits.push({ top: Math.round(q.top), width: Math.round(w), ch: t.data[i] });
         }
       }
     }
@@ -276,8 +286,9 @@ async function coveredChars(page: Page, r: { x: number; y: number; width: number
   }, r);
 }
 
-// Review Focus 3: with no top band the first text line starts right under the top bar. Below sm
-// the marker sits in the right page margin (about 27 px at 390 px) and must cover no text at all.
+// Review Focus 3: with no top band the first text line starts right under the top bar. In a book
+// area under 65rem (1040 px) the marker sits in the right page margin (about 27 px at 390 px) and
+// must cover no text at all.
 // Mid-chapter page, where text starts at the very top of the text area.
 test("narrow window: the marker sits in the margin, covers no text and stays clickable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -296,6 +307,27 @@ test("narrow window: the marker sits in the margin, covers no text and stays cli
 
   await marker.click();
   await expect(marker).toHaveCount(0);
+});
+
+// The marker is sized by the book area, not the viewport: at 768x1024 the pinned sidebar leaves
+// 488 px, so the 48 px marker would cover text there.
+test("768x1024 with the sidebar pinned: the marker covers no text", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openBook(page);
+  await expect(sidebar(page)).toBeVisible();
+  await readerGoTo(page, { charOffset: 100000 });
+  await expect(pageCount(page)).not.toHaveText(COUNT);
+  await page.waitForTimeout(700);
+  await toggle(page).click();
+  const marker = page.getByTestId("page-bookmark-marker");
+  await expect(marker).toBeVisible();
+  const area = (await page.getByTestId("book-area").boundingBox())!;
+  expect(area.width, "book area beside the pinned sidebar").toBeLessThan(1040);
+  const box = (await marker.locator("svg").boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual(25);
+  const hits = await coveredChars(page, box);
+  await page.screenshot({ path: shot("ui-14-marker-768-pinned.png") });
+  expect(hits, "characters under the marker").toEqual([]);
 });
 
 for (const theme of ["light", "dark"] as const) {
