@@ -231,6 +231,72 @@ test("marker shows on a bookmarked page and removes it", async ({ page }) => {
   await expect(sidebar(page)).toContainText("No bookmarks yet");
 });
 
+test("marker is 48 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 720 });
+  await openBook(page);
+  await toggle(page).click();
+  const icon = page.getByTestId("page-bookmark-marker").locator("svg");
+  await expect(icon).toBeVisible();
+  const box = (await icon.boundingBox())!;
+  expect(Math.abs(box.width - 48)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.height - 48)).toBeLessThanOrEqual(1);
+});
+
+/**
+ * Which characters of the shown page does the rect (page coordinates) cover? Measured in the book
+ * iframe with a Range per character, so it is real layout, not an estimate.
+ */
+async function coveredChars(page: Page, r: { x: number; y: number; width: number; height: number }) {
+  return page.evaluate((r) => {
+    const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+    const doc = view!.renderer!.getContents()[0].doc;
+    const f = doc.defaultView!.frameElement!.getBoundingClientRect();
+    const hits: { top: number; width: number; ch: string }[] = [];
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const range = doc.createRange();
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const t = n as Text;
+      range.selectNodeContents(t);
+      const near = [...range.getClientRects()].some(
+        (q) => f.x + q.right > r.x && f.x + q.left < r.x + r.width && f.y + q.bottom > r.y && f.y + q.top < r.y + r.height,
+      );
+      if (!near) continue;
+      for (let i = 0; i < t.data.length; i++) {
+        range.setStart(t, i);
+        range.setEnd(t, i + 1);
+        for (const q of range.getClientRects()) {
+          const w = Math.min(f.x + q.right, r.x + r.width) - Math.max(f.x + q.left, r.x);
+          const h = Math.min(f.y + q.bottom, r.y + r.height) - Math.max(f.y + q.top, r.y);
+          if (w > 0 && h > 0 && t.data[i].trim()) hits.push({ top: Math.round(q.top), width: Math.round(w), ch: t.data[i] });
+        }
+      }
+    }
+    return hits;
+  }, r);
+}
+
+// Review Focus 3: with no top band the first text line starts right under the top bar. Below sm
+// the marker sits in the right page margin (about 27 px at 390 px) and must cover no text at all.
+// Mid-chapter page, where text starts at the very top of the text area.
+test("narrow window: the marker sits in the margin, covers no text and stays clickable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBook(page);
+  await readerGoTo(page, { charOffset: 100000 });
+  await expect(pageCount(page)).not.toHaveText(COUNT);
+  await page.waitForTimeout(700);
+  await toggle(page).click();
+  const marker = page.getByTestId("page-bookmark-marker");
+  await expect(marker).toBeVisible();
+  const box = (await marker.locator("svg").boundingBox())!;
+  const hits = await coveredChars(page, box);
+    await page.screenshot({ path: shot("ui-14-marker-narrow.png") });
+  expect(hits, "characters under the marker").toEqual([]);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+
+  await marker.click();
+  await expect(marker).toHaveCount(0);
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`${theme} theme: marker on the right page's corner (screenshot)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });

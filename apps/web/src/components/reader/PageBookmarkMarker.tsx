@@ -8,7 +8,9 @@ import { useReaderContext } from "./reader-context";
  * A ribbon hanging from the top edge of the book area while the current page is bookmarked.
  * Clicking it removes the bookmark. It follows the reader's position (relocate), not the page
  * number in the bottom bar, which can show a held slider target. It is a sibling of the bars so
- * that hiding the bars leaves it visible. Red on --reading is >= 3:1 in both themes (WCAG 1.4.11).
+ * that hiding the bars leaves it visible. From sm up it is 48 px at right-6; below sm it shrinks to
+ * 24 px at right-0 so it fits the right page margin (~27 px at 390 px) and covers no text; the top
+ * bar's bookmark button still toggles it there. Red on --reading is >= 3:1 in both themes (WCAG 1.4.11).
  */
 export function PageBookmarkMarker() {
   const { bookmarks, relocate, toggleBookmark } = useReaderContext();
@@ -20,9 +22,9 @@ export function PageBookmarkMarker() {
       data-testid="page-bookmark-marker"
       aria-label="Remove bookmark"
       onClick={() => void toggleBookmark()}
-      className="absolute right-6 top-0 z-10 text-red-600 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-red-400"
+      className="absolute right-0 top-0 sm:right-6 z-10 text-red-600 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-red-400"
     >
-      <Bookmark aria-hidden className="size-8 fill-current" />
+      <Bookmark aria-hidden className="size-6 fill-current sm:size-12" />
     </button>
   );
 }
