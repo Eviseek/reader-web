@@ -31,6 +31,12 @@ export type ReaderContextValue = {
    * its state is not saved; on wider screens it follows the saved `sidebarOpen` setting.
    */
   sidebar: { open: boolean; toggle(): void; close(): void };
+  /**
+   * Auto-hide of the bars and the overlay sidebar (#8), on while the sidebar is unpinned.
+   * `poke` is for the bar zones only (pointer activity there); `hold` keeps everything shown
+   * while its reason is on (pointer or keyboard focus in a bar or the overlay sidebar, a menu).
+   */
+  chrome: { visible: boolean; poke(): void; hold(reason: string, on: boolean): void };
 };
 
 export const ReaderContext = createContext<ReaderContextValue | null>(null);

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PAGE_SIZE } from "@reader/shared";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
 import { readerGoTo } from "./reader-hook";
@@ -374,4 +374,260 @@ test("screenshot: reader core", async ({ page }) => {
   await page.mouse.move(640, 360);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "reader-core-1page.png") });
+});
+
+test.describe("auto-hide", () => {
+  /** Past the 3000 ms delay plus the 200 ms fade. */
+  const HIDE_WAIT = 3500;
+  const topBar = (page: Page) => page.getByTestId("top-bar");
+  const ambientChapter = (page: Page) => page.getByTestId("ambient-chapter");
+  const ambientPage = (page: Page) => page.getByTestId("ambient-page");
+
+  /** The opacity the user sees: the element's own, times every ancestor's. */
+  const shownOpacity = (loc: Locator) =>
+    loc.evaluate((el) => {
+      let o = 1;
+      for (let n: Element | null = el; n; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity);
+      return o;
+    });
+  const expectBars = async (page: Page, opacity: 0 | 1) => {
+    await expect.poll(() => shownOpacity(topBar(page))).toBe(opacity);
+    await expect.poll(() => shownOpacity(bottomBar(page))).toBe(opacity);
+    await expect.poll(() => shownOpacity(ambientChapter(page))).toBe(1 - opacity);
+    await expect.poll(() => shownOpacity(ambientPage(page))).toBe(1 - opacity);
+  };
+  const pinButton = (page: Page) => page.getByTestId("sidebar").getByRole("button", { name: "Pin sidebar" });
+
+  /** Points in the middle of the page, and in the top and bottom bar areas (1280×720). */
+  const MIDDLE = { x: 800, y: 360 };
+  const TOP = { x: 900, y: 24 };
+  const BOTTOM = { x: 900, y: 720 - 24 };
+
+  /**
+   * Opens the book on page 20 (Chapter I., so there is a chapter to show) with the sidebar open,
+   * then unpins it and parks the mouse in the middle of the page. `pinned` skips the unpinning.
+   */
+  async function openUnpinned(page: Page, { pinned = false } = {}) {
+    await page.addInitScript(() =>
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: true }, version: 0 })),
+    );
+    await openBook(page);
+    await readerGoTo(page, { charOffset: 29959 });
+    await expect(pageCount(page)).toHaveText(`20/${TOTAL}`, { timeout: 15_000 });
+    if (!pinned) {
+      await pinButton(page).click();
+      await expect(pinButton(page)).toHaveAttribute("aria-pressed", "false");
+    }
+    await page.mouse.move(MIDDLE.x, MIDDLE.y);
+  }
+
+  test("the bars hide 3 s after unpinning, leaving the chapter, the page count and the book area as they were", async ({ page }) => {
+    await openUnpinned(page);
+    const area = page.getByTestId("book-area");
+    const before = await area.boundingBox();
+    const label = await chapterLabel(page).textContent();
+    const count = await pageCount(page).textContent();
+    await page.waitForTimeout(HIDE_WAIT);
+
+    await expectBars(page, 0);
+    await expect(ambientChapter(page)).toBeVisible();
+    await expect(ambientChapter(page)).toHaveText(label!);
+    await expect(ambientPage(page)).toHaveText(/^\d+\/489$/);
+    await expect(ambientPage(page)).toHaveText(count!);
+    const zone = (await page.getByTestId("bar-zone-bottom").boundingBox())!;
+    const ambient = (await ambientPage(page).boundingBox())!;
+    expect(ambient.x).toBeGreaterThan(zone.x + zone.width / 2);
+    expect(ambient.y).toBeGreaterThanOrEqual(zone.y);
+    expect(ambient.y + ambient.height).toBeLessThanOrEqual(zone.y + zone.height);
+    // Review Focus 4: hiding doesn't resize the book area (a resize would re-paginate).
+    expect(await area.boundingBox()).toEqual(before);
+    await expect(pageCount(page)).toHaveText(count!);
+
+    // Page-turn keys turn the page without bringing the bars back.
+    const from = await currentPage(page);
+    await expect(async () => {
+      await page.keyboard.press("ArrowRight");
+      expect(await currentPage(page)).toBeGreaterThan(from);
+    }).toPass({ intervals: [250], timeout: 15_000 });
+    await expect(ambientPage(page)).toHaveText(`${await currentPage(page)}/${TOTAL}`);
+    await expectBars(page, 0);
+
+    // Moving over the page doesn't bring them back either.
+    for (const [x, y] of [[400, 100], [700, 300], [1000, 500], [1200, 640], [300, 600]]) await page.mouse.move(x, y, { steps: 5 });
+    await page.waitForTimeout(500);
+    await expectBars(page, 0);
+  });
+
+  test("moving into the top or bottom bar area brings the bars back, and they stay while the pointer rests there", async ({ page }) => {
+    await openUnpinned(page);
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+
+    await page.mouse.move(TOP.x, TOP.y, { steps: 5 });
+    await expectBars(page, 1);
+    // Review Focus 3: no hiding while the pointer rests on a bar (the overlay sidebar is open,
+    // so this also checks its backdrop doesn't take the pointer from the bar).
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 1);
+
+    await page.mouse.move(MIDDLE.x, MIDDLE.y, { steps: 5 });
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+    await page.mouse.move(BOTTOM.x, BOTTOM.y, { steps: 5 });
+    await expectBars(page, 1);
+  });
+
+  test("hidden, a click on the page reaches the page, not the faded sidebar backdrop", async ({ page }) => {
+    await openUnpinned(page);
+    const url = page.url();
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+    const count = await pageCount(page).textContent();
+
+    await page.mouse.click(MIDDLE.x, MIDDLE.y);
+    await page.waitForTimeout(500);
+    expect(page.url()).toBe(url);
+    await expect(pageCount(page)).toHaveText(count!);
+    // The backdrop would have closed the sidebar.
+    await expect(page.getByTestId("sidebar")).toHaveCount(1);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("reader-settings-v1") ?? "{}").state.sidebarOpen)).toBe(true);
+    await expect.poll(() => shownOpacity(page.getByTestId("sidebar"))).toBe(0);
+    await expectBars(page, 0);
+  });
+
+  test.describe("touch", () => {
+    test.use({ hasTouch: true });
+
+    test("a tap in the bottom bar area brings the bars back", async ({ page }) => {
+      await openUnpinned(page);
+      await page.waitForTimeout(HIDE_WAIT);
+      await expectBars(page, 0);
+      await page.touchscreen.tap(BOTTOM.x, BOTTOM.y);
+      await expectBars(page, 1);
+    });
+
+    /** The centre of an element (it can be at opacity 0). */
+    const centre = async (loc: Locator) => {
+      const b = (await loc.boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+
+    test("a tap on a hidden bar's button only brings the bars back; it doesn't press the button", async ({ page }) => {
+      await openUnpinned(page);
+      await page.waitForTimeout(HIDE_WAIT);
+      await expectBars(page, 0);
+      const count = await pageCount(page).textContent();
+      const next = await centre(bottomBar(page).getByRole("button", { name: "Next page" }));
+      await page.touchscreen.tap(next.x, next.y);
+      await expectBars(page, 1);
+      await page.waitForTimeout(1000);
+      await expect(pageCount(page)).toHaveText(count!);
+
+      // Shown, a tap presses it as usual.
+      await page.touchscreen.tap(next.x, next.y);
+      await expect.poll(() => currentPage(page), { timeout: 15_000 }).toBeGreaterThan(Number(count!.split("/")[0]));
+    });
+
+    test("a tap in the top zone over the faded sidebar doesn't press the sidebar's button", async ({ page }) => {
+      await openUnpinned(page);
+      await page.waitForTimeout(HIDE_WAIT);
+      await expectBars(page, 0);
+      // The sidebar's "Hide sidebar" button sits inside the top zone's height; faded, it lets
+      // the tap through to the zone, and the reveal makes it clickable before the finger lifts.
+      const hide = await centre(page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }));
+      await page.touchscreen.tap(hide.x, hide.y);
+      await expectBars(page, 1);
+      await page.waitForTimeout(1000);
+      await expect(page.getByTestId("sidebar")).toHaveCount(1);
+    });
+
+    test("a tap on the hidden Library link doesn't navigate", async ({ page }) => {
+      await openUnpinned(page);
+      // Close the sidebar, or the shown sidebar would cover the link once the bars come back.
+      await page.getByTestId("sidebar").getByRole("button", { name: "Hide sidebar" }).click();
+      await page.mouse.move(MIDDLE.x, MIDDLE.y);
+      const url = page.url();
+      await page.waitForTimeout(HIDE_WAIT);
+      await expectBars(page, 0);
+      const link = await centre(topBar(page).getByRole("link", { name: "Library" }));
+      await page.touchscreen.tap(link.x, link.y);
+      await expectBars(page, 1);
+      await page.waitForTimeout(1000);
+      expect(page.url()).toBe(url);
+    });
+  });
+
+  test("the bars stay while a menu is open, and hide once it is closed with the mouse", async ({ page }) => {
+    await openUnpinned(page);
+    await page.getByRole("button", { name: "Appearance" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 1);
+
+    // Closed with the mouse (a click outside it, on the title): the Aa button may keep focus,
+    // but that must not hold the bars (only keyboard focus does).
+    await topBar(page).locator("h1").click();
+    await expect(page.getByRole("menu")).toBeHidden();
+    await page.mouse.move(MIDDLE.x, MIDDLE.y, { steps: 5 });
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+  });
+
+  test("keyboard focus in a bar shows the bars and holds them; focus moving to the book lets go", async ({ page }) => {
+    await openUnpinned(page);
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+
+    // Shift+Tab from the book area lands on the top bar's last control (Aa).
+    await page.getByTestId("book-area").focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Appearance" })).toBeFocused();
+    await expectBars(page, 1);
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 1);
+
+    // As after a sidebar or slider jump: focus goes to the book area, so no hold is left behind.
+    await page.getByTestId("book-area").focus();
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+  });
+
+  test("pinned, the bars never hide and no ambient labels show", async ({ page }) => {
+    await openUnpinned(page, { pinned: true });
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 1);
+  });
+
+  test("the bookmark marker stays visible while the bars are hidden", async ({ page }) => {
+    await openUnpinned(page);
+    await page.getByTestId("bookmark-toggle").click();
+    const marker = page.getByTestId("page-bookmark-marker");
+    await expect(marker).toBeVisible();
+    await page.mouse.move(MIDDLE.x, MIDDLE.y, { steps: 5 });
+    await page.waitForTimeout(HIDE_WAIT);
+    await expectBars(page, 0);
+    await expect(marker).toBeVisible();
+    expect(await shownOpacity(marker)).toBe(1);
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`screenshot: ${theme}, hidden and shown`, async ({ page }) => {
+      await openUnpinned(page);
+      if (theme === "dark") {
+        await page.getByRole("button", { name: "Appearance" }).click();
+        await page.getByRole("menuitemradio", { name: "Dark" }).click();
+        await expect(page.locator("html")).toHaveClass(/dark/);
+        await topBar(page).locator("h1").click(); // close the menu
+        await page.mouse.move(MIDDLE.x, MIDDLE.y, { steps: 5 });
+      }
+      const suffix = theme === "dark" ? "-dark" : "";
+      await page.waitForTimeout(HIDE_WAIT);
+      await expectBars(page, 0);
+      await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", `ui-08-hidden${suffix}.png`) });
+      await page.mouse.move(TOP.x, TOP.y, { steps: 5 });
+      await expectBars(page, 1);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", `ui-08-shown${suffix}.png`) });
+    });
+  }
 });

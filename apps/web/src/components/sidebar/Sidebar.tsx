@@ -5,6 +5,7 @@ import { PanelLeftClose, Pin, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useReaderSettings } from "@/lib/settings";
 import { useReaderContext } from "../reader/reader-context";
+import { useEngagement } from "../reader/use-auto-hide";
 import { BookHeader } from "./BookHeader";
 import { BookmarkList } from "./BookmarkList";
 import { ChapterList } from "./ChapterList";
@@ -14,15 +15,22 @@ import { SidebarTabs, type SidebarTab } from "./SidebarTabs";
 
 export const SIDEBAR_WIDTH = 280;
 
+const FADE = "transition-opacity duration-200 motion-reduce:transition-none";
+
 const iconButton =
   "flex size-8 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted aria-pressed:text-foreground dark:aria-pressed:bg-white/10";
 
 /**
  * The sidebar panel. `overlay` (unpinned, or a narrow viewport) lays it over the page with a
- * backdrop and closes it after a jump; pinned, it sits beside the page.
+ * backdrop and closes it after a jump; pinned, it sits beside the page. An overlay sidebar
+ * fades out with the bars when they auto-hide (#8), and stays open in the settings; it is held
+ * up while the pointer or keyboard focus is inside it.
  */
 export function Sidebar({ overlay }: { overlay: boolean }) {
-  const { book, jump: jumpTo, sidebar } = useReaderContext();
+  const { book, jump: jumpTo, sidebar, chrome } = useReaderContext();
+  const engagement = useEngagement((on) => chrome.hold("sidebar", on));
+  // Faded, it (and its backdrop) must let clicks through to the page.
+  const fade = overlay ? `${FADE} ${chrome.visible ? "" : "pointer-events-none opacity-0"}` : "";
   const { sidebarPinned, set } = useReaderSettings();
   const [tab, setTab] = useState<SidebarTab>("chapters");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -57,9 +65,10 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
       data-testid="sidebar"
       aria-label="Book sidebar"
       style={{ width: SIDEBAR_WIDTH }}
+      {...engagement}
       className={`flex h-full shrink-0 flex-col border-r border-border/60 bg-sidebar text-sidebar-foreground ${
         overlay ? "fixed inset-y-0 left-0 z-40 max-w-[85vw] shadow-xl" : "relative"
-      }`}
+      } ${fade}`}
     >
       <div className="flex items-center justify-between px-2 pt-2">
         <button type="button" aria-label="Hide sidebar" title="Hide sidebar" onClick={sidebar.close} className={iconButton}>
@@ -122,7 +131,7 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
         aria-label="Close sidebar"
         tabIndex={-1}
         onClick={sidebar.close}
-        className="fixed inset-0 z-30 cursor-default bg-black/30"
+        className={`fixed inset-0 z-30 cursor-default bg-black/30 ${fade}`}
       />
       {panel}
     </>
