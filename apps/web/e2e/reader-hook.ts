@@ -12,3 +12,8 @@ export async function readerGoTo(page: Page, target: { charOffset: number } | { 
 export function highlightOverlay(page: Page): Promise<HighlightOverlayEntry[]> {
   return page.evaluate(() => window.__readerTest?.highlightOverlay() ?? []);
 }
+
+/** How many times Reader.search() has been called so far. */
+export function searchCalls(page: Page): Promise<number> {
+  return page.evaluate(() => window.__readerTest?.searchCalls() ?? 0);
+}

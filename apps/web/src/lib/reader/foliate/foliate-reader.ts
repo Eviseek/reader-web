@@ -8,16 +8,18 @@ import type {
   Reader,
   RelocateEvent,
   SearchGroup,
+  SearchMatch,
   SearchOptions,
   SelectionEvent,
   SpanDescription,
 } from "../reader";
+import { bucketByToc, continuesInto } from "../search-groups";
 import { normalizedText, offsetOfPoint, rangeFromOffsets, trimSpan } from "../text-offsets";
 import type { DrawAnnotationDetail, DrawFn, FoliateBook, FoliateView, RelocateDetail } from "./foliate-types";
 import type { ReaderTestHook } from "../test-hook";
 import { openEpub } from "./load-book";
 import { bookMetadata } from "./metadata";
-import { flattenToc } from "./page-map";
+import { flattenToc, sectionDocument } from "./page-map";
 import { HIGHLIGHT, SEARCH_COLOR, bookCss } from "./styles";
 
 const Overlayer = OverlayerJs as unknown as { highlight: DrawFn; outline: DrawFn };
@@ -51,6 +53,8 @@ export class FoliateReader implements Reader {
   /** The selection last emitted, until it is cleared, so it isn't handled twice. */
   private lastEmitted: { doc: Document; start: number; end: number } | null = null;
   private searchGeneration = 0;
+  /** Number of search() calls, exposed to the e2e hook. */
+  private searchCalls = 0;
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
   private handlers: Handlers = { relocate: new Set(), selection: new Set() };
 
@@ -232,6 +236,7 @@ export class FoliateReader implements Reader {
 
   search(q: string, o: SearchOptions): AsyncIterable<SearchGroup> {
     // Bump the generation now (not on first next()) so an older search stops at once.
+    this.searchCalls++;
     return this.searchGroups(++this.searchGeneration, q, o);
   }
 
@@ -246,22 +251,66 @@ export class FoliateReader implements Reader {
       draw: Overlayer.outline,
       drawOptions: { color: SEARCH_COLOR[this.appearance.theme], width: 2 },
     });
+    // A section can hold several chapters (and a chapter can span sections), so results are
+    // regrouped by TOC entry. The last bucket of a section is held back only when its chapter
+    // continues into the next section; otherwise it is emitted at once.
+    const map = this.pageMap;
+    let pending: { tocIndex: number; group: SearchGroup } | null = null;
+    const toGroup = (tocIndex: number, label: string, href: string, matches: SearchMatch[]): SearchGroup => {
+      const entry = map?.toc[tocIndex];
+      return { label: entry?.label ?? label, href: entry?.href ?? href, matches };
+    };
     // Returning from the loop (a newer search, clearSearch, or the consumer breaking) calls results.return().
     for await (const r of results) {
       if (generation !== this.searchGeneration) return;
       if (typeof r !== "object" || !("subitems" in r) || !r.subitems.length) continue;
       const index = view.resolveCFI(r.subitems[0].cfi).index;
-      yield {
-        label: r.label || this.sectionLabel(index),
-        href: book.sections[index]?.id ?? "",
-        matches: r.subitems.map(({ cfi, excerpt }) => ({
-          cfi,
-          before: excerpt.pre,
-          match: excerpt.match,
-          after: excerpt.post,
-        })),
-      };
+      const section = map?.sections[index];
+      const sectionBook = book.sections[index];
+      if (!map || !section || !sectionBook) {
+        yield {
+          label: r.label || `Section ${index + 1}`,
+          href: sectionBook?.id ?? "",
+          matches: r.subitems.map(({ cfi, excerpt }) => ({ cfi, before: excerpt.pre, match: excerpt.match, after: excerpt.post })),
+        };
+        continue;
+      }
+      const doc = await sectionDocument(book, sectionBook);
+      if (generation !== this.searchGeneration) return;
+      const located = r.subitems.map(({ cfi, excerpt }) => {
+        const anchor = view.resolveCFI(cfi).anchor(doc);
+        const local = anchor && typeof anchor === "object" && "startContainer" in anchor
+          ? Math.min(offsetOfPoint(doc, anchor.startContainer, anchor.startOffset), section.charCount)
+          : 0;
+        const match: SearchMatch = { cfi, before: excerpt.pre, match: excerpt.match, after: excerpt.post };
+        return { offset: section.firstChar + local, match };
+      });
+      const fallbackLabel = r.label || `Section ${index + 1}`;
+      const buckets = bucketByToc(map.toc, located);
+      for (const [i, bucket] of buckets.entries()) {
+        const matches = bucket.items.map((x) => x.match);
+        let group: SearchGroup;
+        if (i === 0 && pending && pending.tocIndex === bucket.tocIndex) {
+          group = { ...pending.group, matches: [...pending.group.matches, ...matches] };
+          pending = null;
+        } else {
+          if (pending) {
+            yield pending.group;
+            pending = null;
+            if (generation !== this.searchGeneration) return;
+          }
+          group = toGroup(bucket.tocIndex, fallbackLabel, sectionBook.id, matches);
+        }
+        const last = i === buckets.length - 1;
+        if (last && continuesInto(map.toc, map.sections[index + 1]?.firstChar, bucket.tocIndex)) {
+          pending = { tocIndex: bucket.tocIndex, group };
+        } else {
+          yield group;
+          if (generation !== this.searchGeneration) return;
+        }
+      }
     }
+    if (pending && generation === this.searchGeneration) yield pending.group;
   }
 
   clearSearch(): void {
@@ -323,12 +372,6 @@ export class FoliateReader implements Reader {
     view.style.setProperty("--overlayer-highlight-blend-mode", h.blendMode);
     this.applyStyles();
     this.drawHighlights(); // the color is chosen per theme at draw time
-  }
-
-  private sectionLabel(index: number): string {
-    const s = this.pageMap?.sections[index];
-    const entry = s && this.pageMap?.toc.filter((t) => t.charOffset <= s.firstChar).at(-1);
-    return entry ? entry.label : `Section ${index + 1}`;
   }
 
   /** The loaded section, with the overlayer if it is attached yet. */
@@ -464,6 +507,7 @@ export class FoliateReader implements Reader {
   private installTestHook(): void {
     const hook: ReaderTestHook = {
       goTo: (target) => this.goTo(target),
+      searchCalls: () => this.searchCalls,
       highlightOverlay: () => {
         const viewBox = this.view?.getBoundingClientRect();
         return [...this.drawnOverlay.values()].map(({ range, element }) => {
