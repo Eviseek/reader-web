@@ -374,3 +374,175 @@ test("dark: the contents view (screenshot)", async ({ page }) => {
   await page.waitForTimeout(300);
   await page.screenshot({ path: shot("ui-18-contents-dark.png") });
 });
+
+// ---- #20: the theme, progress and reading-settings panels ----
+
+const panel = (page: Page) => page.getByTestId("mobile-panel");
+const radios = (loc: Locator) => loc.getByRole("radio");
+
+/** A computed style of the book iframe's body or first paragraph (see appearance.spec.ts). */
+const bookStyle = (page: Page, target: "body" | "p", prop: "backgroundColor" | "fontFamily" | "fontSize") =>
+  page.evaluate(
+    ([t, p]) => {
+      const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+      const doc = view?.renderer?.getContents()[0]?.doc;
+      const el = doc?.querySelector(t);
+      return doc && el && doc.defaultView ? (doc.defaultView.getComputedStyle(el) as unknown as Record<string, string>)[p] : "";
+    },
+    [target, prop] as const,
+  );
+
+/** Puts the reader on a page with text (the book opens on an image-only cover). */
+async function onText(page: Page) {
+  await readerGoTo(page, { charOffset: 100_000 });
+  await expect.poll(() => bookStyle(page, "p", "fontFamily")).not.toBe("");
+}
+
+test("theme panel: a Color title and exactly Light and Dark; Dark turns the app and the book dark", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await openPhone(page);
+  await button(page, "Theme").click();
+  await expect(panel(page)).toContainText("Color");
+  const group = panel(page).getByRole("radiogroup", { name: "Color" });
+  expect(await radios(group).evaluateAll((els) => els.map((e) => e.textContent?.trim()))).toEqual(["Light", "Dark"]);
+  // A saved "system" theme on a light phone checks Light (owner decision 3).
+  await expect(group.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+  await group.getByRole("radio", { name: "Dark" }).click();
+  await expect(group.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+  await expect(group.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect.poll(() => bookStyle(page, "body", "backgroundColor")).toBe("rgb(31, 31, 31)");
+  // Saved explicitly, not as "system".
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("reader-settings-v1")!).state.theme)).toBe("dark");
+});
+
+test("theme panel: a saved 'system' theme on a dark phone checks Dark (owner decision 3)", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openPhone(page);
+  await button(page, "Theme").click();
+  const group = panel(page).getByRole("radiogroup", { name: "Color" });
+  await expect(group.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+  await expect(group.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "false");
+});
+
+test("reading settings: the text-size slider and the font pills change the book", async ({ page }) => {
+  await openPhone(page);
+  await onText(page);
+  const sizeBefore = parseFloat(await bookStyle(page, "p", "fontSize"));
+  await button(page, "Reading settings").click();
+  await expect(panel(page)).toContainText("Text size");
+  await expect(panel(page)).toContainText("Font");
+  const size = panel(page).getByRole("slider", { name: "Text size" });
+  await expect(size).toHaveAttribute("aria-valuetext", "100%");
+  await size.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(size).toHaveAttribute("aria-valuetext", "110%");
+  await expect(panel(page)).toContainText("110%");
+  await expect.poll(async () => parseFloat(await bookStyle(page, "p", "fontSize"))).toBeGreaterThan(sizeBefore);
+
+  const fonts = panel(page).getByRole("radiogroup", { name: "Font" });
+  expect(await radios(fonts).evaluateAll((els) => els.map((e) => e.textContent?.trim()))).toEqual([
+    "Publisher default",
+    "Literata",
+    "Georgia",
+    "Inter",
+    "Atkinson Hyperlegible",
+  ]);
+  // Each pill is drawn in its own typeface.
+  expect(await fonts.getByRole("radio", { name: "Georgia" }).evaluate((el) => getComputedStyle(el).fontFamily)).toContain("Georgia");
+  await expect(fonts.getByRole("radio", { name: "Publisher default" })).toHaveAttribute("aria-checked", "true");
+  await fonts.getByRole("radio", { name: "Georgia" }).click();
+  await expect(fonts.getByRole("radio", { name: "Georgia" })).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => bookStyle(page, "p", "fontFamily")).toContain("Georgia");
+  // Arrow keys move between pills (the radio group pattern) and select.
+  await page.keyboard.press("ArrowRight");
+  await expect(fonts.getByRole("radio", { name: "Inter" })).toBeFocused();
+  await expect(fonts.getByRole("radio", { name: "Inter" })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(fonts.getByRole("radio", { name: "Georgia" })).toHaveAttribute("aria-checked", "true");
+
+  // The pill row scrolls sideways; the page itself doesn't.
+  const row = await fonts.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(row.scroll).toBeGreaterThan(row.client);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  // Review Focus 1: the same settings on the desktop side.
+  await page.setViewportSize({ width: 1260, height: 766 });
+  await expect(page.getByTestId("text-size")).toHaveText("110%");
+  await page.getByRole("button", { name: "Appearance" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Georgia", exact: true })).toHaveAttribute("aria-checked", "true");
+});
+
+test("progress panel: the count pill and a slider whose thumb shows the percent; keying it jumps the book", async ({ page }) => {
+  await openPhone(page);
+  await button(page, "Progress").click();
+  const count = panel(page).getByTestId("page-count");
+  await expect(count).toHaveText(/^\d+ \/ 367$/);
+  const thumb = panel(page).getByRole("slider", { name: "Page" });
+  await expect(thumb).toHaveAttribute("aria-valuetext", /^Page \d+ of 367$/);
+  const percent = panel(page).getByTestId("progress-percent");
+  await expect(percent).toHaveText(/^\d+%$/);
+  await expect(panel(page).getByRole("button", { name: /page/i })).toHaveCount(0); // no arrows
+
+  // To the middle: Home, then PageUp steps a tenth of the book.
+  await thumb.focus();
+  await page.keyboard.press("Home");
+  await expect(thumb).toHaveAttribute("aria-valuetext", "Page 1 of 367");
+  // One step at a time, each jump landed before the next, as a reader would step.
+  let target = 1;
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press("PageUp");
+    target = Number((await thumb.getAttribute("aria-valuetext"))!.match(/^Page (\d+)/)![1]);
+    await expect(count).toHaveText(`${target} / 367`);
+    await expect.poll(() => offset(page)).toBeGreaterThan((target - 3) * 2000);
+  }
+  expect(target).toBeGreaterThan(150);
+  expect(target).toBeLessThan(220);
+  await expect.poll(() => offset(page)).toBeGreaterThan((target - 3) * 2000);
+  await expect(count).toHaveText(`${target} / 367`);
+  await expect(percent).toHaveText(`${Math.round((((target - 1) * 2000) / 733_276) * 100)}%`);
+  await expect(thumb).toBeFocused();
+});
+
+test("panels: the bars don't auto-hide while one is open, and Escape closes it", async ({ page }) => {
+  // Auto-hide on (sidebar not pinned), so a hold is what keeps the bars up.
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarPinned: false, sidebarOpen: false }, version: 0 })));
+  await openPhone(page);
+  for (const name of ["Theme", "Progress", "Reading settings"]) {
+    await button(page, name).click();
+    await expect(panel(page)).toBeVisible();
+    await page.mouse.move(195, 400); // over the page, away from the bars
+    await page.waitForTimeout(3500);
+    await expectBars(page, 1);
+    await expect(panel(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(button(page, name)).toHaveAttribute("aria-expanded", "false");
+  }
+  // Escape with focus inside a panel gives focus back to its button.
+  await button(page, "Reading settings").click();
+  await panel(page).getByRole("slider", { name: "Text size" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(button(page, "Reading settings")).toBeFocused();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`${theme}: the three panels (screenshots)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await openPhone(page);
+    await readerGoTo(page, { charOffset: 540_000 });
+    await expect.poll(() => bookStyle(page, "p", "fontFamily")).not.toBe("");
+    for (const [name, file] of [
+      ["Theme", "theme"],
+      ["Progress", "progress"],
+      ["Reading settings", "settings"],
+    ] as const) {
+      await button(page, name).click();
+      await expect(panel(page)).toBeVisible();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: shot(`ui-19-${file}-${theme}.png`) });
+    }
+  });
+}

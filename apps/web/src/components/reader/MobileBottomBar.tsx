@@ -1,15 +1,18 @@
 "use client";
 
-import { useState, type ComponentType, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type Ref } from "react";
 import { List, SlidersHorizontal, Sun, Type } from "lucide-react";
-import { pageOf, totalPages } from "@reader/shared";
 import { Button } from "@/components/ui/button";
 import { AmbientPage } from "./Ambient";
 import { BarZone } from "./BarZone";
 import { CHROME_MOTION_MS, MOBILE_BAR_BUTTON, SLIDE } from "./chrome-styles";
 import { useChromeHold } from "./use-auto-hide";
+import { ProgressPanel } from "./ProgressPanel";
+import { ReadingSettingsPanel } from "./ReadingSettingsPanel";
+import { ThemePanel } from "./ThemePanel";
 import { usePresence } from "./use-presence";
 import { useReaderContext } from "./reader-context";
+import { useSliderJump } from "./use-slider-jump";
 
 /** The panels the bottom bar opens by expanding upward (#20). ☰ opens the full-page contents instead. */
 export type MobilePanel = "theme" | "progress" | "settings";
@@ -22,14 +25,13 @@ const PANELS: { id: MobilePanel; label: string; Icon: Icon }[] = [
   { id: "settings", label: "Reading settings", Icon: Type },
 ];
 
-/**
- * Each panel's content, shown in the expanded bar above the icon row. Empty for now: Task 2 fills
- * them (ThemePanel, ProgressPanel, ReadingSettingsPanel).
- */
-const PANEL_BODY: Record<MobilePanel, () => ReactNode> = {
-  theme: () => null,
-  progress: () => null,
-  settings: () => null,
+type Slider = ReturnType<typeof useSliderJump>;
+
+/** Each panel's content, shown in the expanded bar above the icon row. */
+const PANEL_BODY: Record<MobilePanel, (slider: Slider) => ReactNode> = {
+  theme: () => <ThemePanel />,
+  progress: (slider) => <ProgressPanel slider={slider} />,
+  settings: () => <ReadingSettingsPanel />,
 };
 
 const panelId = (id: MobilePanel) => `mobile-panel-${id}`;
@@ -44,6 +46,7 @@ const panelId = (id: MobilePanel) => `mobile-panel-${id}`;
  * never resizes; the expanded part is absolutely positioned above it and overlays the page. It
  * slides up from behind the icon row with `SLIDE` (instant with reduced motion), and back down
  * when it closes or the bars hide. One panel at a time: `onPanel` replaces the open one.
+ * Escape, or its button pressed again, closes it.
  */
 export function MobileBottomBar({
   panel,
@@ -59,10 +62,26 @@ export function MobileBottomBar({
   /** ☰, for the contents view to give focus back to when it closes. */
   contentsButtonRef: Ref<HTMLButtonElement>;
 }) {
-  const { book, relocate, chrome } = useReaderContext();
-  const total = totalPages(book.pageMap);
+  const { relocate, chrome } = useReaderContext();
+  // The progress panel's slider, held here so the hidden-bars corner count shows the same page
+  // (a held slider target too), as on desktop.
+  const slider = useSliderJump();
   // While a panel is open, the bars stay up.
-  useChromeHold("mobile-panel", panel !== null);
+  useChromeHold(`panel:${panel ?? ""}`, panel !== null);
+  const buttons = useRef<Partial<Record<MobilePanel, HTMLButtonElement | null>>>({});
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Escape closes the open panel. Focus inside it goes back to its button, not to the body as
+  // the panel leaves. Like the overlay sidebar's Escape: not while a dialog handles it.
+  useEffect(() => {
+    if (panel === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[role=dialog]")) return;
+      if (panelRef.current?.contains(document.activeElement)) buttons.current[panel]?.focus();
+      onPanel(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panel, onPanel]);
   const expanded = panel !== null && chrome.visible;
   const presence = usePresence(expanded, CHROME_MOTION_MS);
   // The panel to draw while the expansion slides away after closing (adjusted during render, as
@@ -76,6 +95,7 @@ export function MobileBottomBar({
     <div className="relative z-35 shrink-0">
       {presence.mounted && (
         <div
+          ref={panelRef}
           id={panelId(shown)}
           data-testid="mobile-panel"
           data-autohide=""
@@ -88,7 +108,7 @@ export function MobileBottomBar({
           }`}
         >
           <div data-testid={`mobile-panel-body-${shown}`} className="min-h-12 px-4 pt-4 pb-2">
-            {PANEL_BODY[shown]()}
+            {PANEL_BODY[shown](slider)}
           </div>
         </div>
       )}
@@ -98,7 +118,7 @@ export function MobileBottomBar({
         dimmed={false}
         onActivity={chrome.poke}
         onHold={(on) => chrome.hold("zone-bottom", on)}
-        ambient={<AmbientPage count={relocate ? `${pageOf(book.pageMap, relocate.charOffset)}/${total}` : null} variant="mobile" />}
+        ambient={<AmbientPage count={relocate ? `${slider.shown}/${slider.total}` : null} variant="mobile" />}
       >
         <footer data-testid="bottom-bar" className="grid h-12 grid-cols-4 items-center justify-items-center bg-reading px-1">
           <Button
@@ -117,6 +137,9 @@ export function MobileBottomBar({
           {PANELS.map(({ id, label, Icon }) => (
             <Button
               key={id}
+              ref={(el) => {
+                buttons.current[id] = el;
+              }}
               variant="ghost"
               size="icon"
               aria-label={label}
