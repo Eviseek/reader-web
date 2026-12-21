@@ -22,7 +22,7 @@ const iconButton =
  * backdrop and closes it after a jump; pinned, it sits beside the page.
  */
 export function Sidebar({ overlay }: { overlay: boolean }) {
-  const { book, reader, sidebar } = useReaderContext();
+  const { book, jump: jumpTo, sidebar } = useReaderContext();
   const { sidebarPinned, set } = useReaderSettings();
   const [tab, setTab] = useState<SidebarTab>("chapters");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -40,7 +40,7 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
   }, [overlay, close]);
 
   const jump = (target: { charOffset: number } | { cfi: string }): Promise<void> => {
-    const done = reader?.goTo(target) ?? Promise.resolve();
+    const done = jumpTo(target);
     if (overlay) sidebar.close();
     return done;
   };

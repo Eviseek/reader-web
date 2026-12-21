@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
-import type { Book, ReadingProgress } from "@reader/shared";
+import type { Book, Locator, ReadingProgress } from "@reader/shared";
 import { createReader, type Appearance, type Reader, type RelocateEvent } from "@/lib/reader/reader";
 import { pageTurnFor } from "@/lib/reader/page-keys";
 import { importErrorMessage } from "@/lib/reader/import-messages";
@@ -14,7 +14,7 @@ import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@
 import { useLibraryStore } from "@/lib/store/store-context";
 import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
 import { Sidebar } from "@/components/sidebar/Sidebar";
-import { Footer } from "./Footer";
+import { BottomBar } from "./BottomBar";
 import { ReaderContext, type ReaderContextValue } from "./reader-context";
 import { TopBar } from "./TopBar";
 
@@ -275,6 +275,15 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const next = useCallback(() => reader?.next().catch(console.error), [reader]);
   const prev = useCallback(() => reader?.prev().catch(console.error), [reader]);
 
+  const jump = useCallback(
+    async (target: Locator | { charOffset: number } | { cfi: string }, { focusBook = true }: { focusBook?: boolean } = {}) => {
+      await reader?.goTo(target);
+      // Review Focus 1: leave the clicked control, so Space turns the page.
+      if (focusBook) bookRef.current?.focus({ preventScroll: true });
+    },
+    [reader],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const turn = pageTurnFor(e);
@@ -293,11 +302,12 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
       relocate,
       highlights,
       bookmarks,
+      jump,
       toggleBookmark,
       removeBookmark,
       sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar },
     }),
-    [book, reader, relocate, highlights, bookmarks, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar],
+    [book, reader, relocate, highlights, bookmarks, jump, toggleBookmark, removeBookmark, sidebarShown, toggleSidebar, closeSidebar],
   );
 
   return (
@@ -308,7 +318,8 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
           <main className="relative min-h-0 flex-1">
-            <div ref={bookRef} data-testid="book-area" className="absolute inset-0" />
+            {/* tabIndex -1: focusable by jump(), not a Tab stop. */}
+            <div ref={bookRef} data-testid="book-area" tabIndex={-1} className="absolute inset-0 outline-none" />
             {!reader && !error && (
               <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
             )}
@@ -323,7 +334,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
               </div>
             )}
           </main>
-          <Footer />
+          <BottomBar />
         </div>
       </div>
     </ReaderContext.Provider>

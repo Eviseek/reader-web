@@ -1,11 +1,12 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { PAGE_SIZE } from "@reader/shared";
+import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
+import { readerGoTo } from "./reader-hook";
 
 // Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 489 virtual pages.
 const TOTAL = 489;
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
-const footer = (page: Page) => page.getByTestId("reader-footer");
 
 /** Imports Pride and Prejudice into an empty library and opens it. */
 async function openBook(page: Page) {
@@ -20,15 +21,7 @@ async function openBook(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
   await page.getByTestId("book-card").first().click();
   await expect(page).toHaveURL(/\/read\//);
-  await expect(footer(page)).toContainText(`of ${TOTAL}`, { timeout: 15_000 });
-}
-
-/** The current virtual page number shown in the footer. */
-async function currentPage(page: Page): Promise<number> {
-  const text = (await footer(page).textContent()) ?? "";
-  const m = /p\. (\d+) of/.exec(text);
-  if (!m) throw new Error(`Unexpected footer: ${text}`);
-  return Number(m[1]);
+  await expect(pageCount(page)).toHaveText(new RegExp(`^\\d+/${TOTAL}$`), { timeout: 15_000 });
 }
 
 /**
@@ -43,13 +36,13 @@ async function turnPast(page: Page, past: number) {
   }).toPass({ intervals: [250], timeout: 15_000 });
 }
 
-/** The footer text once it has stopped changing (it can lag a page turn by a render). */
+/** The bottom bar text once it has stopped changing (it can lag a page turn by a render). */
 async function settledFooter(page: Page): Promise<string> {
   let settled = "";
   await expect(async () => {
-    const a = await footer(page).textContent();
+    const a = await bottomBar(page).textContent();
     await page.waitForTimeout(300);
-    const b = await footer(page).textContent();
+    const b = await bottomBar(page).textContent();
     expect(b).toBe(a);
     settled = b ?? "";
   }).toPass({ timeout: 10_000 });
@@ -94,7 +87,7 @@ const columnCount = (page: Page) =>
 
 test("the page responds to arrows and the footer counts virtual pages", async ({ page }) => {
   await openBook(page);
-  await expect(footer(page)).toContainText(`p. 1 of ${TOTAL}`);
+  await expect(pageCount(page)).toHaveText(`1/${TOTAL}`);
 
   await turnPast(page, 3);
   const after = await currentPage(page);
@@ -111,11 +104,104 @@ test("the page responds to arrows and the footer counts virtual pages", async ({
   await turnPast(page, after);
 });
 
+test("bottom bar", async ({ page }) => {
+  await openBook(page);
+  await expect(pageCount(page)).toHaveText(new RegExp(`^\\d+/${TOTAL}$`));
+  await turnPast(page, 20);
+  await expect(chapterLabel(page)).toBeVisible();
+
+  // ‹ › turn pages. As with keys, foliate drops a turn while the last one settles, and one
+  // screen can hold less than a virtual page, so click until the count moves.
+  const clickUntil = async (name: "Next page" | "Previous page") => {
+    const from = await currentPage(page);
+    await expect(async () => {
+      await page.getByRole("button", { name }).click();
+      const now = await currentPage(page);
+      if (name === "Next page") expect(now).toBeGreaterThan(from);
+      else expect(now).toBeLessThan(from);
+    }).toPass({ intervals: [250], timeout: 15_000 });
+  };
+  await clickUntil("Next page");
+  await clickUntil("Previous page");
+
+  // The slider jumps by virtual page.
+  const slider = page.getByRole("slider", { name: "Page" });
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(pageCount(page)).toHaveText(`${TOTAL}/${TOTAL}`, { timeout: 15_000 });
+
+  // One ← on the slider is one virtual page back: the slider handled it, not the page-turn
+  // handler (a screen-page turn would not land exactly one virtual page back).
+  await slider.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`);
+
+  // Keyboard steps keep focus on the slider, so they can be repeated.
+  await expect(slider).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 3}/${TOTAL}`, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 3}/${TOTAL}`);
+  await expect(slider).toBeFocused();
+
+  // A pointer commit (click on the track) moves focus to the book, so Space turns the page.
+  const box = (await page.getByTestId("page-slider").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(slider).not.toBeFocused({ timeout: 15_000 });
+  await expect(page.getByTestId("book-area")).toBeFocused();
+  await page.waitForTimeout(500);
+  const jumped = await currentPage(page);
+  await page.keyboard.press("Space");
+  await expect.poll(() => currentPage(page), { timeout: 15_000 }).toBeGreaterThan(jumped);
+
+  // Back at the end for the screenshot.
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(pageCount(page)).toHaveText(`${TOTAL}/${TOTAL}`, { timeout: 15_000 });
+  await page.keyboard.press("ArrowLeft");
+  await expect(pageCount(page)).toHaveText(`${TOTAL - 1}/${TOTAL}`, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "ui-04-bottom-bar.png") });
+});
+
+test("bottom bar: the slider's target page is dropped once the reader moves", async ({ page }) => {
+  // Two pages: a spread holds ~3 virtual pages, so the jump to the last page lands on a spread
+  // that starts earlier. The bar shows the slider's target only until the reader moves.
+  await openBook(page);
+  await expect.poll(() => columnCount(page)).toBe("2");
+  const slider = page.getByRole("slider", { name: "Page" });
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(pageCount(page)).toHaveText(`${TOTAL}/${TOTAL}`, { timeout: 15_000 });
+  // The reader's own position (saved 500 ms later) is earlier than the target.
+  await expect.poll(() => savedPage(page), { timeout: 10_000 }).toBeLessThan(TOTAL);
+  const landed = (await savedPage(page))!;
+
+  // Move away with the keys (focus in the book), then come back to the very same spread with a
+  // non-slider jump (as the sidebar or a bookmark would). Key turns can't be used to come back:
+  // they land on their own spread grid, not on the slider jump's spread.
+  await page.getByTestId("book-area").focus();
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    expect(await currentPage(page)).toBeLessThan(landed);
+  }).toPass({ intervals: [500], timeout: 15_000 });
+  await readerGoTo(page, { charOffset: (TOTAL - 1) * PAGE_SIZE });
+
+  // Same spread as the slider jump, but reached another way: the count is the reader's position.
+  await expect(pageCount(page)).toHaveText(`${landed}/${TOTAL}`, { timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await expect(pageCount(page)).toHaveText(`${landed}/${TOTAL}`);
+  await expect.poll(() => savedPage(page), { timeout: 10_000 }).toBe(landed);
+});
+
 test("all page keys turn pages", async ({ page }) => {
   await openBook(page);
-  // #1: no on-screen arrows (the buttons come back in the bottom bar in a later task).
-  await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Previous page" })).toHaveCount(0);
+  // #1: no side arrows over the page; "Previous/Next page" live in the bottom bar only.
+  await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(1);
+  await expect(bottomBar(page).getByRole("button", { name: "Next page" })).toBeVisible();
   await turnPast(page, 20);
 
   /** Presses `key` until the footer page is above/below where it was. */
@@ -150,7 +236,7 @@ test("reopening resumes at the same page", async ({ page }) => {
   await expect.poll(() => savedPage(page)).toBe(shownPage);
 
   await page.reload();
-  await expect(footer(page)).toHaveText(before, { timeout: 15_000 });
+  await expect(bottomBar(page)).toHaveText(before, { timeout: 15_000 });
 });
 
 test("1 page / 2 pages switches the column count", async ({ page }) => {
@@ -173,7 +259,7 @@ test("text size changes the layout, not the virtual page count", async ({ page }
   await expect(page.getByTestId("text-size")).toHaveText("120%");
   // The size reached the book itself, not just the label.
   await expect.poll(() => bookFontSize(page)).toBeCloseTo(baseSize * 1.2, 0);
-  await expect(footer(page)).toContainText(`of ${TOTAL}`);
+  await expect(pageCount(page)).toHaveText(new RegExp(`^\\d+/${TOTAL}$`));
 });
 
 test("settings survive a reload", async ({ page }) => {
@@ -183,7 +269,7 @@ test("settings survive a reload", async ({ page }) => {
   await expect(page.getByTestId("text-size")).toHaveText("110%");
 
   await page.reload();
-  await expect(footer(page)).toContainText(`of ${TOTAL}`, { timeout: 15_000 });
+  await expect(pageCount(page)).toHaveText(new RegExp(`^\\d+/${TOTAL}$`), { timeout: 15_000 });
   await expect(page.getByTestId("text-size")).toHaveText("110%");
   await expect(page.getByRole("button", { name: "1 page", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => columnCount(page)).toBe("1");
