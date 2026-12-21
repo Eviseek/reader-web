@@ -14,7 +14,9 @@ import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@
 import { useLibraryStore } from "@/lib/store/store-context";
 import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
 import { Sidebar } from "@/components/sidebar/Sidebar";
+import { jumpMoved, nextReturnPoint, type ReturnPoint } from "@/lib/reader/go-back";
 import { BottomBar } from "./BottomBar";
+import { GoBackPill } from "./GoBackPill";
 import { PageBookmarkMarker } from "./PageBookmarkMarker";
 import { ReaderContext, type ReaderContextValue } from "./reader-context";
 import { TopBar } from "./TopBar";
@@ -276,14 +278,50 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   const next = useCallback(() => reader?.next().catch(console.error), [reader]);
   const prev = useCallback(() => reader?.prev().catch(console.error), [reader]);
 
+  // "Go back": the point to return to, and whether its pill is up. The point lives in a ref (it
+  // is read inside jump, never rendered); `pillKey` restarts the pill's timer on every jump.
+  const returnPoint = useRef<ReturnPoint | null>(null);
+  const [pillKey, setPillKey] = useState<number | null>(null);
+  const pillVisible = useRef(false);
+  const hidePill = useCallback(() => {
+    pillVisible.current = false;
+    returnPoint.current = null;
+    setPillKey(null);
+  }, []);
+  // The latest position, readable synchronously (the relocate state is stale inside jump).
+  const latest = useRef<RelocateEvent | null>(null);
+  useEffect(() => {
+    if (!reader) return;
+    return reader.on("relocate", (e) => {
+      latest.current = e;
+    });
+  }, [reader]);
+
   const jump = useCallback(
     async (target: Locator | { charOffset: number } | { cfi: string }, { focusBook = true }: { focusBook?: boolean } = {}) => {
-      await reader?.goTo(target);
+      if (!reader) return;
+      const before = latest.current;
+      await reader.goTo(target); // a failure propagates: no pill, the caller shows its toast
       // Review Focus 1: leave the clicked control, so Space turns the page.
       if (focusBook) bookRef.current?.focus({ preventScroll: true });
+      // goTo can resolve without moving (foliate drops it while locked). Count a jump only if the
+      // position changed, judged by the relocate event, so a no-op shows no pill.
+      const after = latest.current;
+      if (!before || !after || !jumpMoved(before, after)) return;
+      returnPoint.current = nextReturnPoint(returnPoint.current, pillVisible.current, before);
+      pillVisible.current = true;
+      setPillKey((k) => (k ?? 0) + 1);
     },
     [reader],
   );
+
+  const goBack = useCallback(() => {
+    const point = returnPoint.current;
+    hidePill();
+    // Straight to the reader, not through jump: going back must not offer "Go back" again.
+    if (point) reader?.goTo(point.locator).catch(() => toast.error("Couldn't go back."));
+    bookRef.current?.focus({ preventScroll: true });
+  }, [reader, hidePill]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -322,6 +360,7 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
             {/* tabIndex -1: focusable by jump(), not a Tab stop. */}
             <div ref={bookRef} data-testid="book-area" tabIndex={-1} className="absolute inset-0 outline-none" />
             <PageBookmarkMarker />
+            {pillKey !== null && <GoBackPill key={pillKey} onGoBack={goBack} onDismiss={hidePill} />}
             {!reader && !error && (
               <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
             )}
