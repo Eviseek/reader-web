@@ -1,24 +1,29 @@
 # reader-web
 
-Personal EPUB reader web app. pnpm monorepo: `apps/web` (Next.js, App Router, Tailwind, shadcn/ui) and `packages/shared` (`@reader/shared`, shared types).
+Personal EPUB reader web app. pnpm monorepo: `apps/web` (Next.js 16, App Router, Tailwind, shadcn/ui) and `packages/shared` (`@reader/shared`). See README.md for how to run it; the spec and plan are in `docs/superpowers/`. Read them before changing behavior.
 
-## Commands (run from the repo root)
-- `pnpm dev` - start Next.js dev server on port 3000
-- `pnpm test` - Vitest in all packages (passes when there are no tests)
-- `pnpm typecheck` - `tsc --noEmit` in all packages
-- `pnpm lint` - ESLint
-- `pnpm e2e` - Playwright (Chromium only); starts `next dev` itself
+## Commands (repo root)
+- `pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm e2e` (Chromium, starts `next dev`), `E2E_PROD=1 pnpm e2e` (against `next build && next start`).
+- Before reporting done, always run the FULL `pnpm typecheck && pnpm lint && pnpm test`. A spec-only change once broke the typecheck of another file; a focused test run doesn't show that.
 
 ## Rules
-- foliate-js is imported only inside `apps/web/src/lib/reader/foliate/`. Nothing else may import it.
+- foliate-js is imported only inside `apps/web/src/lib/reader/foliate/`. The UI uses the `Reader` interface.
 - Never store EPUB positions as page numbers. Store a Locator plus absolute character offsets.
-- The spec and plan live in `docs/superpowers/`. Read them before changing behavior.
-- Ask the owner before commits unless already approved.
-- The owner is a junior iOS dev: explain why in summaries, and compare alternatives.
+- Commits need owner approval unless already given. The owner is a junior dev: explain why, compare alternatives.
+- The `web` package name must stay `web`.
+
+## foliate-js
+- Submodule at `apps/web/vendor/foliate-js`, pinned to `78914aef4466eb960965702401634c2cb348e9b1`. After cloning: `git submodule update --init`. Hand-written types: `foliate/foliate-types.ts`; update them when bumping.
+- `vendor/` is excluded from ESLint and tsc. Ranges from the book iframe are from another realm: no `instanceof Range`/`Element`.
+- Its paginator is `#locked` during a page turn and `goTo()` then silently returns. `FoliateReader` serializes turns (`this.turning`); don't call `view.goTo` around it.
+
+## Gotchas
+- **Test hook:** `window.__readerTest` is declared once, in `src/lib/reader/test-hook.ts`; specs must not redeclare it (two declarations of a global don't compile). Specs use `e2e/reader-hook.ts`. It is installed inline behind `NODE_ENV !== "production"` in `foliate-reader.ts`; keep it an inline `if`, not a method, or it stays in the prod bundle. Check: `grep -r "__readerTest" apps/web/.next/static` must find nothing after a build.
+- **CSP:** `src/proxy.ts` (Next 16's name for middleware) sets a per-request nonce CSP, needed because books run in same-origin iframes. The nonce reaches next-themes via `headers()` in `app/layout.tsx`, which makes pages dynamic. `cacheComponents` is on in `next.config.ts`: dynamic data must sit under Suspense.
+- **Search** groups matches by TOC entry (chapter heading), not by spine section, and merges across section boundaries.
+- **Fixture** (`e2e/fixtures/pride-and-prejudice.epub`, EPUB2, no images): 489 virtual pages (733,276 chars). TOC label for chapter 1 is `Chapter I.`, and chapter 3's is `He rode a black horse. CHAPTER III.`. "truth universally acknowledged" is at offset 29959, page 20, and the book opens on an image-only cover.
+- **Footer** in two-page mode follows the first visible char, so after a jump it may show the previous chapter.
+- Next 16 differs from older versions: read `node_modules/next/dist/docs/` before using an API from memory.
 
 ## Conventions
-- IDs: `crypto.randomUUID()`, generated on the client.
-- Deletes are soft (`deletedAt` ISO string); list queries filter them out.
-- Timestamps are ISO 8601 strings (`createdAt`, `updatedAt`).
-- UI copy is in English.
-- The `web` package name must stay `web` (`pnpm --filter web <script>`).
+- IDs `crypto.randomUUID()` on the client; deletes are soft (`deletedAt`); timestamps are ISO 8601 strings; UI copy in English.

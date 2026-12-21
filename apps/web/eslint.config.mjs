@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // foliate-js git submodule (plain JS, not our code)
+    "vendor/**",
   ]),
 ]);
 

@@ -1,0 +1,241 @@
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
+const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
+const footer = (page: Page) => page.getByTestId("reader-footer");
+const sidebar = (page: Page) => page.getByTestId("sidebar");
+
+/** Imports a fixture into an empty library and opens it. */
+async function openFixture(page: Page, name: string, footerText: string) {
+  await page.goto("/");
+  await expect(page.getByText("Your library is empty.")).toBeVisible();
+  await page.getByTestId("file-input").setInputFiles(fixture(name));
+  await page.getByTestId("book-card").first().click();
+  await expect(page).toHaveURL(/\/read\//);
+  await expect(footer(page)).toContainText(footerText, { timeout: 15_000 });
+}
+const openPride = (page: Page) => openFixture(page, "pride-and-prejudice.epub", "of 489");
+
+/** foliate's paginator attribute: how many columns (pages) the book is laid out in. */
+const columnCount = (page: Page) =>
+  page.evaluate(
+    () => (document.querySelector("foliate-view") as (Element & { renderer?: Element }) | null)?.renderer?.getAttribute("max-column-count") ?? null,
+  );
+
+/** The footer text once it has stopped changing. */
+async function settledFooter(page: Page): Promise<string> {
+  let settled = "";
+  await expect(async () => {
+    const a = await footer(page).textContent();
+    await page.waitForTimeout(300);
+    const b = await footer(page).textContent();
+    expect(b).toBe(a);
+    settled = b ?? "";
+  }).toPass({ timeout: 10_000 });
+  return settled;
+}
+
+/** The chapter-list entry whose label contains `text`. */
+const chapter = (page: Page, text: string | RegExp) => page.getByTestId("toc-entry").filter({ hasText: text });
+
+test("the sidebar is open by default and shows the book", async ({ page }) => {
+  await openPride(page);
+  await expect(sidebar(page)).toBeVisible();
+  await expect(sidebar(page).getByText("Pride and Prejudice")).toBeVisible();
+  await expect(sidebar(page).getByText("Jane Austen")).toBeVisible();
+  await expect(sidebar(page).getByRole("button", { name: "Search" })).toBeVisible();
+  await expect(sidebar(page).getByRole("button", { name: "Pin sidebar" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the info button opens a dialog with the book details", async ({ page }) => {
+  await openPride(page);
+  await sidebar(page).getByRole("button", { name: "Book info" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Language");
+  await expect(dialog).toContainText("File size");
+  await expect(dialog).toContainText("595 KB");
+  await expect(dialog).toContainText("Jane Austen");
+  await expect(dialog).toHaveCSS("opacity", "1"); // past the fade-in animation
+  await page.screenshot({ path: shot("sidebar-info.png") });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("the chapter list shows pages and a Current position row that follows jumps", async ({ page }) => {
+  await openPride(page);
+  const first = chapter(page, "Chapter I.");
+  await expect(first).toBeVisible();
+  // Page numbers are right-aligned numerals: "Chapter I." is on virtual page 20.
+  await expect(first.getByTestId("toc-page")).toHaveText("20");
+  await expect(page.getByTestId("current-position")).toBeVisible();
+
+  await chapter(page, "CHAPTER III").click();
+  await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  // "Current position" sits right after the chapter we are in.
+  const rows = page.getByTestId("chapter-list").locator("li");
+  const entryIndex = await rows.evaluateAll((els) =>
+    els.findIndex((el) => el.getAttribute("data-testid") === "toc-entry" && /CHAPTER III/.test(el.textContent ?? "")),
+  );
+  expect(entryIndex).toBeGreaterThanOrEqual(0);
+  await expect(rows.nth(entryIndex + 1)).toHaveAttribute("data-testid", "current-position");
+  await page.screenshot({ path: shot("sidebar-chapters.png") });
+});
+
+test("reopening the sidebar centres the Current position row, even deep in the list", async ({ page }) => {
+  await openPride(page);
+  await page.getByTestId("toc-entry").last().click();
+  await expect(page.getByTestId("current-position")).toBeVisible();
+  await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
+  await expect(sidebar(page)).toBeHidden();
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  const row = page.getByTestId("current-position");
+  await expect(row).toBeVisible();
+  await expect(async () => {
+    const r = await row.boundingBox();
+    const v = await sidebar(page).getByRole("tabpanel").boundingBox();
+    expect(r && v && r.y >= v.y && r.y + r.height <= v.y + v.height).toBe(true);
+  }).toPass({ timeout: 5000 });
+});
+
+/** Is the Current position row fully inside the chapter list's scroll viewport? */
+const rowInView = (page: Page) =>
+  page.evaluate(() => {
+    const row = document.querySelector("[data-testid=current-position]")?.getBoundingClientRect();
+    const view = document.querySelector("[data-testid=sidebar] [role=tabpanel]")?.getBoundingClientRect();
+    return !!row && !!view && row.top >= view.top && row.bottom <= view.bottom;
+  });
+const listScroll = (page: Page) => sidebar(page).getByRole("tabpanel").evaluate((el) => el.scrollTop);
+
+test("turning a page within a chapter doesn't pull the list back to the current row", async ({ page }) => {
+  await openPride(page);
+  await chapter(page, "CHAPTER III").click();
+  await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  // Scroll the list to the bottom, so the Current position row (near the top) is out of view.
+  const panel = sidebar(page).getByRole("tabpanel");
+  await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(() => rowInView(page)).toBe(false);
+  const scrolled = await listScroll(page);
+  expect(scrolled).toBeGreaterThan(0);
+
+  const before = await settledFooter(page);
+  // Turn pages until the page number changes (one screen can be less than a virtual page).
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    expect(await footer(page).textContent()).not.toBe(before);
+  }).toPass({ intervals: [300], timeout: 15_000 });
+  await expect(footer(page)).toContainText("CHAPTER III"); // same chapter
+  // Give an (unwanted) scroll a chance to happen, then check nothing moved.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await listScroll(page)).toBe(scrolled);
+  expect(await rowInView(page)).toBe(false);
+});
+
+test("when the chapter changes and its row is out of view, the list scrolls it into view", async ({ page }) => {
+  await openPride(page);
+  await chapter(page, "CHAPTER IV.").click();
+  await expect(footer(page)).toContainText("CHAPTER IV.", { timeout: 15_000 });
+  const panel = sidebar(page).getByRole("tabpanel");
+  await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(() => rowInView(page)).toBe(false);
+  // Go back into chapter III: the current TOC index changes.
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    await expect(footer(page)).toContainText("CHAPTER III", { timeout: 500 });
+  }).toPass({ intervals: [300], timeout: 15_000 });
+  await expect.poll(() => rowInView(page)).toBe(true);
+});
+
+test("Escape closes an overlay sidebar", async ({ page }) => {
+  await openPride(page);
+  await sidebar(page).getByRole("button", { name: "Pin sidebar" }).click();
+  await expect(sidebar(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sidebar(page)).toBeHidden();
+});
+
+test("unpinned, the sidebar overlays the page and closes after a jump", async ({ page }) => {
+  await openPride(page);
+  // In a two-page spread the chapter heading can sit on the right page, and the footer
+  // follows the first visible character (the previous chapter's tail). Use one page.
+  await page.getByRole("button", { name: "1 page", exact: true }).click();
+  await expect.poll(() => columnCount(page)).toBe("1");
+  await sidebar(page).getByRole("button", { name: "Pin sidebar" }).click();
+  await expect(sidebar(page).getByRole("button", { name: "Pin sidebar" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+  await chapter(page, "CHAPTER III").click();
+  await expect(sidebar(page)).toBeHidden();
+  await expect(footer(page)).toContainText("CHAPTER III", { timeout: 15_000 });
+  // ☰ brings it back.
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await expect(sidebar(page)).toBeVisible();
+});
+
+test("hiding the sidebar is remembered after a reload", async ({ page }) => {
+  await openPride(page);
+  await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
+  await expect(sidebar(page)).toBeHidden();
+  await page.reload();
+  await expect(footer(page)).toContainText("of 489", { timeout: 15_000 });
+  await expect(sidebar(page)).toBeHidden();
+});
+
+test("opening and closing the pinned sidebar resizes the text area (two-page rule follows)", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await openPride(page);
+  const area = page.getByTestId("book-area");
+  // 1100 - 280 sidebar - 2 gutters (~112) = ~708 px: below 900, so one page.
+  await expect.poll(async () => (await area.boundingBox())?.width).toBeLessThan(900);
+  await expect.poll(() => columnCount(page)).toBe("1");
+  await sidebar(page).getByRole("button", { name: "Hide sidebar" }).click();
+  await expect.poll(async () => (await area.boundingBox())?.width).toBeGreaterThanOrEqual(900);
+  await expect.poll(() => columnCount(page)).toBe("2");
+});
+
+test("below 768 px the sidebar starts closed even if saved as open, and the saved value is kept", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true }, version: 0 })),
+  );
+  await openPride(page);
+  await expect(sidebar(page)).toBeHidden();
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await expect(sidebar(page)).toBeVisible();
+  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reader-settings-v1") ?? "{}").state.sidebarOpen);
+  expect(saved).toBe(true);
+});
+
+test("below 768 px the sidebar is an overlay with a backdrop", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  await openPride(page);
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+  await page.getByTestId("sidebar-backdrop").click({ position: { x: 560, y: 400 } });
+  await expect(sidebar(page)).toBeHidden();
+});
+
+test("the Highlights and Bookmarks tabs show quiet placeholders", async ({ page }) => {
+  await openPride(page);
+  await sidebar(page).getByRole("tab", { name: "Highlights" }).click();
+  await expect(sidebar(page)).toContainText("No highlights yet");
+  await sidebar(page).getByRole("tab", { name: "Bookmarks" }).click();
+  await expect(sidebar(page)).toContainText("No bookmarks yet");
+  await sidebar(page).getByRole("tab", { name: "Chapters" }).click();
+  await expect(chapter(page, "Chapter I.")).toBeVisible();
+});
+
+test("a book without metadata falls back to Opening / Section 2", async ({ page }) => {
+  await openFixture(page, "no-meta.epub", "p. 1");
+  const entries = page.getByTestId("toc-entry");
+  await expect(entries).toHaveText([/Opening/, /Section 2/]);
+  await expect(sidebar(page)).toContainText("Unknown author");
+});
+
+test("screenshot: chapters in dark", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openPride(page);
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(chapter(page, "Chapter I.")).toBeVisible();
+  await page.screenshot({ path: shot("sidebar-chapters-dark.png") });
+});

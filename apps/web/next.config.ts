@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Hide the idle dev badge (it showed up in e2e screenshots); errors still surface.
+  devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
