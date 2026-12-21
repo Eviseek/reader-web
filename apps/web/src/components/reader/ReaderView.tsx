@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTheme } from "next-themes";
 import type { Book, ReadingProgress } from "@reader/shared";
@@ -10,6 +10,7 @@ import { importErrorMessage } from "@/lib/reader/import-messages";
 import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@/lib/store/library-store";
 import { useLibraryStore } from "@/lib/store/store-context";
 import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
+import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Footer } from "./Footer";
 import { ReaderContext, type ReaderContextValue } from "./reader-context";
 import { TopBar } from "./TopBar";
@@ -84,6 +85,17 @@ function Centered({ title, children, alert }: { title?: string; children?: React
   );
 }
 
+/** Below this viewport width the sidebar is always an overlay (global constraints). */
+const NARROW_QUERY = "(max-width: 767px)";
+const subscribeNarrow = (cb: () => void) => {
+  const mq = window.matchMedia(NARROW_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+function useIsNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches, () => false);
+}
+
 /** Width of an element, kept current with ResizeObserver; null until first measured. */
 function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
   const [width, setWidth] = useState<number | null>(null);
@@ -135,7 +147,20 @@ const isTyping = (t: EventTarget | null) =>
 
 function ReaderScreen({ book, file, progress, store }: Loaded & { store: LibraryStore }) {
   const settingsReady = useSettingsHydrated();
-  const { pages, textSize, font } = useReaderSettings();
+  const { pages, textSize, font, sidebarOpen, sidebarPinned, set: setSettings } = useReaderSettings();
+  const narrow = useIsNarrow();
+  const sidebarOverlay = narrow || !sidebarPinned;
+  // Narrow screens: always start closed, whatever is saved, and don't overwrite the saved value.
+  const [narrowOpen, setNarrowOpen] = useState(false);
+  const sidebarShown = narrow ? narrowOpen : sidebarOpen;
+  const toggleSidebar = useCallback(
+    () => (narrow ? setNarrowOpen((v) => !v) : setSettings({ sidebarOpen: !sidebarOpen })),
+    [narrow, sidebarOpen, setSettings],
+  );
+  const closeSidebar = useCallback(
+    () => (narrow ? setNarrowOpen(false) : setSettings({ sidebarOpen: false })),
+    [narrow, setSettings],
+  );
   // "system" is resolved to light/dark by next-themes; undefined until it has read the page.
   const { resolvedTheme } = useTheme();
   const bookRef = useRef<HTMLDivElement>(null);
@@ -227,31 +252,38 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
     return () => window.removeEventListener("keydown", onKey);
   }, [next, prev]);
 
-  const value = useMemo<ReaderContextValue>(() => ({ book, reader, info, relocate }), [book, reader, info, relocate]);
+  const value = useMemo<ReaderContextValue>(
+    () => ({ book, reader, info, relocate, sidebar: { open: sidebarShown, toggle: toggleSidebar, close: closeSidebar } }),
+    [book, reader, info, relocate, sidebarShown, toggleSidebar, closeSidebar],
+  );
 
   return (
     <ReaderContext.Provider value={value}>
-      <div className="flex h-dvh flex-col bg-background">
-        <TopBar />
-        <main className="relative min-h-0 flex-1">
-          <div ref={bookRef} data-testid="book-area" className="absolute inset-y-0 inset-x-12 sm:inset-x-14" />
-          <PageArrow side="left" onClick={prev} disabled={!reader} />
-          <PageArrow side="right" onClick={next} disabled={!reader} />
-          {!reader && !error && (
-            <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
-          )}
-          {error && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background">
-              <p role="alert" className="font-serif text-xl text-destructive">
-                {error}
-              </p>
-              <Link href="/" className="text-sm underline underline-offset-4">
-                ← Back to Library
-              </Link>
-            </div>
-          )}
-        </main>
-        <Footer />
+      <div className="flex h-dvh bg-background">
+        {/* Not before the saved settings are read, or a hidden sidebar would flash open. */}
+        {settingsReady && sidebarShown && <Sidebar overlay={sidebarOverlay} />}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+          <main className="relative min-h-0 flex-1">
+            <div ref={bookRef} data-testid="book-area" className="absolute inset-y-0 inset-x-12 sm:inset-x-14" />
+            <PageArrow side="left" onClick={prev} disabled={!reader} />
+            <PageArrow side="right" onClick={next} disabled={!reader} />
+            {!reader && !error && (
+              <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
+            )}
+            {error && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background">
+                <p role="alert" className="font-serif text-xl text-destructive">
+                  {error}
+                </p>
+                <Link href="/" className="text-sm underline underline-offset-4">
+                  ← Back to Library
+                </Link>
+              </div>
+            )}
+          </main>
+          <Footer />
+        </div>
       </div>
     </ReaderContext.Provider>
   );
