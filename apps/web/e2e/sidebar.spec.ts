@@ -239,6 +239,41 @@ test.describe("slide (#18)", () => {
     expect((await sidebar(page).boundingBox())!.x).toBe(0);
   });
 
+  test("bar tint fades out with the backdrop", async ({ page }) => {
+    await openOverlay(page);
+    // Same frame as the click: the tint and the backdrop both still exist.
+    const during = await page.evaluate(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+      await Promise.resolve();
+      return {
+        tints: document.querySelectorAll("[data-testid=bar-zone-tint]").length,
+        backdrop: document.querySelectorAll("[data-testid=sidebar-backdrop]").length,
+      };
+    });
+    expect(during, "tint and backdrop still mounted while they fade").toEqual({ tints: 2, backdrop: 1 });
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("bar-zone-tint")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-backdrop")).toHaveCount(0);
+  });
+
+  test("closing then reopening within 100 ms brings the bar tint back to full", async ({ page }) => {
+    await openOverlay(page);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+          setTimeout(() => {
+            document.querySelector<HTMLButtonElement>('button[aria-label="Toggle sidebar"]')!.click();
+            resolve();
+          }, 100);
+        }),
+    );
+    await page.waitForTimeout(300);
+    const tints = page.getByTestId("bar-zone-tint");
+    await expect(tints).toHaveCount(2);
+    for (const i of [0, 1]) expect(await css(tints.nth(i), "opacity")).toBe("1");
+  });
+
   test("focus leaves a closing sidebar", async ({ page }) => {
     await openOverlay(page);
     await page.keyboard.press("Tab"); // from the clicked pin button to the next control in the panel

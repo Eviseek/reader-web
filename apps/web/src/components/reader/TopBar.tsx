@@ -24,7 +24,8 @@ export function TopBar() {
     <BarZone
       edge="top"
       visible={chrome.visible}
-      dimmed={sidebar.open && sidebar.overlay}
+      dimmed={sidebar.overlay && (sidebar.open || sidebar.leaving)}
+      tintShown={sidebar.open && chrome.visible}
       onActivity={chrome.poke}
       onHold={(on) => chrome.hold("zone-top", on)}
       ambient={<AmbientChapter label={entry?.label} variant="desktop" />}

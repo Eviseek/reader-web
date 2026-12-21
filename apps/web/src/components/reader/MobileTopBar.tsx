@@ -27,6 +27,7 @@ export function MobileTopBar() {
       visible={chrome.visible}
       // There is no overlay sidebar (or its backdrop) on a phone.
       dimmed={false}
+      tintShown={false}
       onActivity={chrome.poke}
       onHold={(on) => chrome.hold("zone-top", on)}
       ambient={<AmbientChapter label={entry?.label} variant="mobile" />}

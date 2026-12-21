@@ -31,6 +31,7 @@ export function BarZone({
   edge,
   visible,
   dimmed,
+  tintShown,
   onActivity,
   onHold,
   ambient,
@@ -41,6 +42,8 @@ export function BarZone({
   visible: boolean;
   /** The overlay sidebar's backdrop is up: tint the zone like the page under the backdrop. */
   dimmed: boolean;
+  /** The tint's target: faded in while the backdrop is shown, faded out as it leaves. */
+  tintShown: boolean;
   onActivity(): void;
   onHold(on: boolean): void;
   ambient: ReactNode;
@@ -91,7 +94,7 @@ export function BarZone({
         <div
           aria-hidden
           data-testid="bar-zone-tint"
-          className={`pointer-events-none absolute inset-0 ${BACKDROP_TINT} ${FADE} ${visible ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute inset-0 ${BACKDROP_TINT} ${FADE} ${tintShown ? "opacity-100" : "opacity-0"}`}
         />
       )}
     </div>

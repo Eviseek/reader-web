@@ -32,7 +32,8 @@ export function BottomBar() {
     <BarZone
       edge="bottom"
       visible={chrome.visible}
-      dimmed={sidebar.open && sidebar.overlay}
+      dimmed={sidebar.overlay && (sidebar.open || sidebar.leaving)}
+      tintShown={sidebar.open && chrome.visible}
       onActivity={chrome.poke}
       onHold={(on) => chrome.hold("zone-bottom", on)}
       // The same `shown` as the bar's count, so the two never disagree (held slider page too).
