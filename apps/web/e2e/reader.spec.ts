@@ -1,0 +1,251 @@
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { PAGE_SIZE } from "@reader/shared";
+
+// Facts about the fixture (see fixture-facts.md): 733,276 visible chars → 489 virtual pages.
+const TOTAL = 489;
+const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
+const footer = (page: Page) => page.getByTestId("reader-footer");
+
+/** Imports Pride and Prejudice into an empty library and opens it. */
+async function openBook(page: Page) {
+  await page.goto("/");
+  // Wait for the library to hydrate and load, or the file input has no handler yet.
+  await expect(page.getByText("Your library is empty.")).toBeVisible();
+  await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
+  await page.getByTestId("book-card").first().click();
+  await expect(page).toHaveURL(/\/read\//);
+  await expect(footer(page)).toContainText(`of ${TOTAL}`, { timeout: 15_000 });
+}
+
+/** The current virtual page number shown in the footer. */
+async function currentPage(page: Page): Promise<number> {
+  const text = (await footer(page).textContent()) ?? "";
+  const m = /p\. (\d+) of/.exec(text);
+  if (!m) throw new Error(`Unexpected footer: ${text}`);
+  return Number(m[1]);
+}
+
+/**
+ * Presses → until the footer shows a page past `page`. The first turns go through the
+ * cover and the start of the front matter, and foliate ignores a turn while the previous
+ * one is still settling (~100 ms), so a fixed press count would be timing-dependent.
+ */
+async function turnPast(page: Page, past: number) {
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    expect(await currentPage(page)).toBeGreaterThan(past);
+  }).toPass({ intervals: [250], timeout: 15_000 });
+}
+
+/** The footer text once it has stopped changing (it can lag a page turn by a render). */
+async function settledFooter(page: Page): Promise<string> {
+  let settled = "";
+  await expect(async () => {
+    const a = await footer(page).textContent();
+    await page.waitForTimeout(300);
+    const b = await footer(page).textContent();
+    expect(b).toBe(a);
+    settled = b ?? "";
+  }).toPass({ timeout: 10_000 });
+  return settled;
+}
+
+/** Virtual page of the reading position saved in IndexedDB (database "reader"), or null. */
+const savedPage = (page: Page) =>
+  page.evaluate(
+    (pageSize) =>
+      new Promise<number | null>((resolve, reject) => {
+        const open = indexedDB.open("reader");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const req = db.transaction("progress").objectStore("progress").getAll();
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            db.close();
+            const p = req.result[0] as { charOffset: number } | undefined;
+            resolve(p ? Math.floor(p.charOffset / pageSize) + 1 : null);
+          };
+        };
+      }),
+    PAGE_SIZE,
+  );
+
+/** Computed font size (px) of the book iframe's body. */
+const bookFontSize = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+    const doc = view?.renderer?.getContents()[0]?.doc;
+    return doc ? parseFloat(getComputedStyle(doc.body).fontSize) : 0;
+  });
+
+/** foliate's paginator attribute: how many columns (pages) the book is laid out in. */
+const columnCount = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.querySelector("foliate-view") as (Element & { renderer?: Element }) | null;
+    return view?.renderer?.getAttribute("max-column-count") ?? null;
+  });
+
+test("the page responds to arrows and the footer counts virtual pages", async ({ page }) => {
+  await openBook(page);
+  await expect(footer(page)).toContainText(`p. 1 of ${TOTAL}`);
+
+  await turnPast(page, 3);
+  const after = await currentPage(page);
+
+  // One screen can hold less than a 1,500-char virtual page, so a single ‹ may stay on the
+  // same virtual page (accepted in the spec). Keep clicking until it goes down.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Previous page" }).click();
+    expect(await currentPage(page)).toBeLessThan(after);
+  }).toPass({ intervals: [250], timeout: 15_000 });
+
+  // Keys still turn pages after clicking into the book (focus is then inside its iframe).
+  await page.getByTestId("book-area").click();
+  await turnPast(page, after);
+});
+
+test("reopening resumes at the same page", async ({ page }) => {
+  await openBook(page);
+  await turnPast(page, 3);
+  const before = await settledFooter(page);
+  const shownPage = await currentPage(page);
+  // Progress is saved 500 ms after the last page turn; wait until IndexedDB has it.
+  await expect.poll(() => savedPage(page)).toBe(shownPage);
+
+  await page.reload();
+  await expect(footer(page)).toHaveText(before, { timeout: 15_000 });
+});
+
+test("1 page / 2 pages switches the column count", async ({ page }) => {
+  await openBook(page);
+  await expect.poll(() => columnCount(page)).toBe("2");
+  await page.getByRole("button", { name: "1 page", exact: true }).click();
+  await expect.poll(() => columnCount(page)).toBe("1");
+  await expect(page.getByRole("button", { name: "1 page", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "2 pages" }).click();
+  await expect.poll(() => columnCount(page)).toBe("2");
+});
+
+test("text size changes the layout, not the virtual page count", async ({ page }) => {
+  await openBook(page);
+  await expect(page.getByTestId("text-size")).toHaveText("100%");
+  await expect.poll(() => bookFontSize(page)).toBeGreaterThan(0);
+  const baseSize = await bookFontSize(page);
+  await page.getByRole("button", { name: "Larger text" }).click();
+  await page.getByRole("button", { name: "Larger text" }).click();
+  await expect(page.getByTestId("text-size")).toHaveText("120%");
+  // The size reached the book itself, not just the label.
+  await expect.poll(() => bookFontSize(page)).toBeCloseTo(baseSize * 1.2, 0);
+  await expect(footer(page)).toContainText(`of ${TOTAL}`);
+});
+
+test("settings survive a reload", async ({ page }) => {
+  await openBook(page);
+  await page.getByRole("button", { name: "1 page", exact: true }).click();
+  await page.getByRole("button", { name: "Larger text" }).click();
+  await expect(page.getByTestId("text-size")).toHaveText("110%");
+
+  await page.reload();
+  await expect(footer(page)).toContainText(`of ${TOTAL}`, { timeout: 15_000 });
+  await expect(page.getByTestId("text-size")).toHaveText("110%");
+  await expect(page.getByRole("button", { name: "1 page", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => columnCount(page)).toBe("1");
+  expect(await page.evaluate(() => localStorage.getItem("reader-settings-v1"))).toContain('"textSize":110');
+});
+
+test("a narrow window always shows one page", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 800 });
+  await openBook(page);
+  // The user's choice stays "2 pages", but the effective layout is 1.
+  await expect(page.getByRole("button", { name: "2 pages" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => columnCount(page)).toBe("1");
+});
+
+test("a text area under 900 px gets one page even when the window is wider", async ({ page }) => {
+  // 1000 px window: <main> is ≥ 900, but the text area between the ‹ › gutters is not.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openBook(page);
+  const widths = await page.evaluate(() => ({
+    main: document.querySelector("main")!.getBoundingClientRect().width,
+    text: document.querySelector('[data-testid="book-area"]')!.getBoundingClientRect().width,
+  }));
+  expect(widths.main).toBeGreaterThanOrEqual(900);
+  expect(widths.text).toBeLessThan(900);
+  await expect.poll(() => columnCount(page)).toBe("1");
+});
+
+// Book content renders in blob: iframes that inherit the page's policy: neither blob:
+// scripts nor inline <script> in a book may run. Every page needs it, because opening a book
+// from the Library is a client-side navigation inside the Library's document.
+for (const url of ["/", "/read/anything"]) {
+  test(`${url} is served with a script-blocking Content-Security-Policy`, async ({ page }) => {
+    const response = await page.goto(url);
+    const csp = response?.headers()["content-security-policy"] ?? "";
+    const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
+    expect(scriptSrc).toContain("'self'");
+    expect(scriptSrc).not.toContain("blob:");
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
+  });
+}
+
+test("scripts inside a book's blob: iframe don't run", async ({ page }) => {
+  await page.goto("/read/anything");
+  await expect(page.getByText("Book not found")).toBeVisible();
+  // Load a page the way foliate loads a book section: a same-origin blob: document in an
+  // iframe with allow-scripts. It tries an inline <script>, an onerror= handler and a blob: script.
+  // Positive control: an inline <style> (allowed by style-src) must apply, which proves the
+  // frame really loaded and was parsed; otherwise "nothing ran" would prove nothing.
+  const result = await page.evaluate(async () => {
+    const w = window as unknown as Record<string, unknown>;
+    const blobScript = URL.createObjectURL(new Blob(["parent.__blob = 1"], { type: "text/javascript" }));
+    const html =
+      `<html><head><style>#loaded { color: rgb(1, 2, 3); }</style></head>` +
+      `<body><p id="loaded">book text</p><script>parent.__inline = 1</script>` +
+      `<img src="missing.png" onerror="parent.__onerror = 1"><script src="${blobScript}"></script></body></html>`;
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts");
+    const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+    frame.src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    document.body.append(frame);
+    await loaded;
+    await new Promise((resolve) => setTimeout(resolve, 500)); // give the img error and scripts a chance
+    return {
+      loadedText: frame.contentDocument?.getElementById("loaded")?.textContent ?? null,
+      styleApplied: (() => {
+        const el = frame.contentDocument?.getElementById("loaded");
+        return el ? getComputedStyle(el).color : null;
+      })(),
+      inline: w.__inline ?? null,
+      onerror: w.__onerror ?? null,
+      blob: w.__blob ?? null,
+    };
+  });
+  expect(result).toEqual({
+    loadedText: "book text",
+    styleApplied: "rgb(1, 2, 3)",
+    inline: null,
+    onerror: null,
+    blob: null,
+  });
+});
+
+test("a missing book shows Book not found with a way back", async ({ page }) => {
+  await page.goto("/read/does-not-exist");
+  await expect(page.getByText("Book not found")).toBeVisible();
+  await page.getByRole("link", { name: /Library/ }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+});
+
+test("screenshot: reader core", async ({ page }) => {
+  await openBook(page);
+  await turnPast(page, 6);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "reader-core.png") });
+  await page.getByRole("button", { name: "1 page", exact: true }).click();
+  await expect.poll(() => columnCount(page)).toBe("1");
+  await page.mouse.move(640, 360);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.resolve(__dirname, "__screenshots__", "reader-core-1page.png") });
+});

@@ -23,6 +23,7 @@ const Overlayer = OverlayerJs as unknown as { highlight: DrawFn; outline: DrawFn
 const FLASH_KEY = "reader-flash";
 const FLASH_MS = 1200;
 const CONTEXT_CHARS = 40;
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
 
 type Handlers = { relocate: Set<(e: RelocateEvent) => void>; selection: Set<(e: SelectionEvent) => void> };
@@ -77,6 +78,11 @@ export class FoliateReader implements Reader {
     view.renderer.setAttribute("flow", "paginated");
     this.applyLayout();
     this.applyAppearance();
+    // The paginator's ResizeObserver delivers its first notification at the next rendering
+    // step. If that lands while the first section's iframe is still loading, foliate tries to
+    // lay out a document without a <body> and throws. Let it fire before callers goTo().
+    await nextFrame();
+    await nextFrame();
 
     const name = file instanceof File ? file.name : "";
     const { title, author, meta } = bookMetadata(book, name);
@@ -291,12 +297,7 @@ export class FoliateReader implements Reader {
     const doc = range?.startContainer.ownerDocument ?? cur.doc;
     const local = range ? Math.min(offsetOfPoint(doc, range.startContainer, range.startOffset), section.charCount) : 0;
     const charOffset = section.firstChar + local;
-    let cfi = detail.cfi;
-    if (range) {
-      const start = range.cloneRange();
-      start.collapse(true);
-      cfi = view.getCFI(index, start);
-    }
+    const cfi = range ? view.getCFI(index, firstCharRange(doc, local)) : detail.cfi;
     const locator: Locator = {
       href: section.href,
       progression: section.charCount ? local / section.charCount : 0,
@@ -313,6 +314,24 @@ export class FoliateReader implements Reader {
     doc.addEventListener("pointerup", emit);
     doc.addEventListener("keyup", (e) => {
       if (e.shiftKey || e.key === "Shift") emit();
+    });
+    // Key presses inside the book's iframe don't reach the app's window. Re-dispatch them
+    // from <foliate-view> so the UI's page-turn keys work after clicking into the text.
+    doc.addEventListener("keydown", (e) => {
+      const t = e.target as { tagName?: string; isContentEditable?: boolean } | null;
+      if (t?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t?.tagName?.toUpperCase() ?? "")) return;
+      const forwarded = new KeyboardEvent("keydown", {
+        key: e.key,
+        code: e.code,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      this.view?.dispatchEvent(forwarded);
+      if (forwarded.defaultPrevented) e.preventDefault();
     });
   }
 
@@ -364,8 +383,21 @@ export class FoliateReader implements Reader {
     if (index < 0) return;
     const s = map.sections[index];
     const local = Math.min(Math.max(charOffset - s.firstChar, 0), s.charCount);
-    await view.renderer.goTo({ index, anchor: (doc: Document) => rangeFromOffsets(doc, local, local) });
+    await view.renderer.goTo({ index, anchor: (doc: Document) => firstCharRange(doc, local) });
   }
+}
+
+/**
+ * A one-character range on the first visible (non-space) char at or after `local`.
+ * Navigation anchors must not be collapsed or start on whitespace: foliate scrolls to the
+ * anchor's first client rect, and a collapsed point (or a space) at a column break reports
+ * a rect at the end of the *previous* column, so resuming would land one screen early.
+ */
+function firstCharRange(doc: Document, local: number): Range {
+  const text = normalizedText(doc);
+  let start = local;
+  while (start < text.length && isSpace(text[start])) start++;
+  return start < text.length ? rangeFromOffsets(doc, start, start + 1) : rangeFromOffsets(doc, local, local);
 }
 
 /** Section containing an absolute offset; past the end → the last non-empty section. */

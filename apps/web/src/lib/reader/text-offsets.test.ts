@@ -80,6 +80,14 @@ describe("text offsets (edge cases)", () => {
     expect(rangeFromOffsets(doc, 0, 99).toString()).toBe("abc");
   });
 
+  it("returns a collapsed range for a page with only whitespace text (e.g. a cover)", () => {
+    const doc = html('<div>\n  <img src="c.png"/>\n</div>');
+    expect(normalizedText(doc)).toBe("");
+    const r = rangeFromOffsets(doc, 0, 1);
+    expect(r.collapsed).toBe(true);
+    expect(r.startContainer).toBe(doc.body);
+  });
+
   it("works on XHTML documents", () => {
     const doc = xhtml('<p id="x">Hello <b>world</b></p>');
     expect(normalizedText(doc)).toBe("Hello world");

@@ -1,0 +1,258 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { Book, ReadingProgress } from "@reader/shared";
+import { createReader, type BookInfo, type Reader, type RelocateEvent } from "@/lib/reader/reader";
+import { importErrorMessage } from "@/lib/reader/import-messages";
+import { StorageQuotaError, StorageUnavailableError, type LibraryStore } from "@/lib/store/library-store";
+import { useLibraryStore } from "@/lib/store/store-context";
+import { useReaderSettings, useSettingsHydrated } from "@/lib/settings";
+import { Footer } from "./Footer";
+import { ReaderContext, type ReaderContextValue } from "./reader-context";
+import { TopBar } from "./TopBar";
+
+/** Two pages only when the reading area is at least this wide (global constraints). */
+export const TWO_PAGE_MIN_WIDTH = 900;
+/** Progress is written this long after the last page turn. */
+const SAVE_DELAY_MS = 500;
+
+type Loaded = { book: Book; file: Blob; progress?: ReadingProgress };
+type LoadState = { status: "loading" } | { status: "not-found" } | { status: "error"; message: string } | ({ status: "ready" } & Loaded);
+
+function loadErrorMessage(e: unknown): string {
+  if (e instanceof StorageUnavailableError || e instanceof StorageQuotaError) return importErrorMessage(e);
+  return "Couldn't open this book.";
+}
+
+/** Loads the book from the library store, then shows the reader (or a not-found / error state). */
+export function ReaderView({ bookId }: { bookId: string }) {
+  const store = useLibraryStore();
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const book = await store.getBook(bookId);
+      // getBook also returns soft-deleted rows; for the reader those are gone.
+      if (!book || book.deletedAt) return { status: "not-found" } as const;
+      const [file, progress] = await Promise.all([store.getBookFile(bookId), store.getProgress(bookId)]);
+      if (!file) return { status: "not-found" } as const;
+      return { status: "ready", book, file, progress } as const;
+    })()
+      .catch((e: unknown): LoadState => {
+        console.error("Failed to load book", e);
+        return { status: "error", message: loadErrorMessage(e) };
+      })
+      .then((next) => {
+        if (!cancelled) setState(next);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [store, bookId]);
+
+  switch (state.status) {
+    case "loading":
+      return <Centered>Loading…</Centered>;
+    case "not-found":
+      return <Centered title="Book not found">It may have been deleted from your library.</Centered>;
+    case "error":
+      return <Centered title={state.message} alert />;
+    case "ready":
+      return <ReaderScreen book={state.book} file={state.file} progress={state.progress} store={store} />;
+  }
+}
+
+function Centered({ title, children, alert }: { title?: string; children?: ReactNode; alert?: boolean }) {
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
+      {title && (
+        <h1 role={alert ? "alert" : undefined} className={`font-serif text-2xl ${alert ? "text-destructive" : ""}`}>
+          {title}
+        </h1>
+      )}
+      {children && <p className="text-muted-foreground">{children}</p>}
+      {title && (
+        <Link href="/" className="mt-2 text-sm underline underline-offset-4 hover:text-foreground">
+          ← Back to Library
+        </Link>
+      )}
+    </main>
+  );
+}
+
+/** Width of an element, kept current with ResizeObserver; null until first measured. */
+function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return width;
+}
+
+/** Saves the position 500 ms after the last relocate, and at once when leaving the page. */
+function useProgressSaver(store: LibraryStore, bookId: string) {
+  const pending = useRef<ReadingProgress | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    const p = pending.current;
+    pending.current = null;
+    if (p) store.putProgress(p).catch((e: unknown) => console.error("Failed to save reading position", e));
+  }, [store]);
+
+  const schedule = useCallback(
+    (e: RelocateEvent) => {
+      pending.current = { bookId, locator: e.locator, charOffset: e.charOffset, updatedAt: new Date().toISOString() };
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    [bookId, flush],
+  );
+
+  useEffect(() => {
+    // pagehide (not unload/beforeunload) also fires for tab close and the back-forward cache.
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush(); // unmount, e.g. client-side navigation back to the library
+    };
+  }, [flush]);
+
+  return schedule;
+}
+
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+
+function ReaderScreen({ book, file, progress, store }: Loaded & { store: LibraryStore }) {
+  const settingsReady = useSettingsHydrated();
+  const { pages, textSize } = useReaderSettings();
+  const bookRef = useRef<HTMLDivElement>(null);
+  // The 900 px rule is about the text area itself, not counting the ‹ › gutters.
+  const areaWidth = useWidth(bookRef);
+  const [reader, setReader] = useState<Reader | null>(null);
+  const [info, setInfo] = useState<BookInfo | null>(null);
+  const [relocate, setRelocate] = useState<RelocateEvent | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const saveProgress = useProgressSaver(store, book.id);
+
+  // The user's choice is kept as set; narrow reading areas still get one page.
+  const effectivePages: 1 | 2 = pages === 2 && (areaWidth ?? 0) >= TWO_PAGE_MIN_WIDTH ? 2 : 1;
+  const layout = useMemo(() => ({ pages: effectivePages, textSize }), [effectivePages, textSize]);
+  const layoutRef = useRef(layout);
+  /** The layout the reader currently has, so it is only re-laid out on a real change. */
+  const appliedLayout = useRef<typeof layout | null>(null);
+  useEffect(() => {
+    layoutRef.current = layout;
+    const applied = appliedLayout.current;
+    if (!reader || (applied?.pages === layout.pages && applied.textSize === layout.textSize)) return;
+    appliedLayout.current = layout;
+    reader.setLayout(layout);
+  }, [reader, layout]);
+
+  // Open once the saved settings and the area width are known, so the first page is laid out right.
+  const canOpen = settingsReady && areaWidth !== null;
+  useEffect(() => {
+    if (!canOpen) return;
+    let cancelled = false;
+    let r: Reader | null = null;
+    let unsubscribe = () => {};
+    (async () => {
+      r = await createReader();
+      if (cancelled || !bookRef.current) return;
+      r.mount(bookRef.current);
+      r.setLayout(layoutRef.current);
+      appliedLayout.current = layoutRef.current;
+      const opened = await r.open(file, book.pageMap);
+      if (cancelled) return;
+      unsubscribe = r.on("relocate", (e) => {
+        setRelocate(e);
+        saveProgress(e);
+      });
+      setInfo(opened);
+      setReader(r);
+      // open() doesn't show a page: go to the saved position, or the start.
+      await r.goTo(progress?.locator ?? { charOffset: 0 });
+    })().catch((e: unknown) => {
+      if (cancelled) return;
+      console.error("Failed to open book", e);
+      setError("Couldn't open this book. The file may be damaged.");
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      r?.close();
+      setReader(null);
+    };
+    // Re-open only for a different book; layout changes go through setLayout above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canOpen, book.id]);
+
+  const next = useCallback(() => void reader?.next(), [reader]);
+  const prev = useCallback(() => void reader?.prev(), [reader]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Shift+arrows extend a text selection; leave them (and shortcuts) to the browser.
+      if (e.defaultPrevented || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
+      if (e.key === "ArrowRight" || e.key === "PageDown") next();
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") prev();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [next, prev]);
+
+  const value = useMemo<ReaderContextValue>(() => ({ book, reader, info, relocate }), [book, reader, info, relocate]);
+
+  return (
+    <ReaderContext.Provider value={value}>
+      <div className="flex h-dvh flex-col bg-background">
+        <TopBar />
+        <main className="relative min-h-0 flex-1">
+          <div ref={bookRef} data-testid="book-area" className="absolute inset-y-0 inset-x-12 sm:inset-x-14" />
+          <PageArrow side="left" onClick={prev} disabled={!reader} />
+          <PageArrow side="right" onClick={next} disabled={!reader} />
+          {!reader && !error && (
+            <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Opening…</p>
+          )}
+          {error && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background">
+              <p role="alert" className="font-serif text-xl text-destructive">
+                {error}
+              </p>
+              <Link href="/" className="text-sm underline underline-offset-4">
+                ← Back to Library
+              </Link>
+            </div>
+          )}
+        </main>
+        <Footer />
+      </div>
+    </ReaderContext.Provider>
+  );
+}
+
+function PageArrow({ side, onClick, disabled }: { side: "left" | "right"; onClick: () => void; disabled: boolean }) {
+  const Icon = side === "left" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      aria-label={side === "left" ? "Previous page" : "Next page"}
+      onClick={onClick}
+      disabled={disabled}
+      className={`absolute inset-y-0 ${side === "left" ? "left-0" : "right-0"} flex w-12 items-center justify-center text-muted-foreground/60 outline-none transition-colors hover:text-foreground focus-visible:text-foreground disabled:opacity-0 sm:w-14`}
+    >
+      <Icon className="size-7" strokeWidth={1.5} />
+    </button>
+  );
+}
