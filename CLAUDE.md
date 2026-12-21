@@ -11,6 +11,7 @@ Personal EPUB reader web app. pnpm monorepo: `apps/web` (Next.js 16, App Router,
 - Never store EPUB positions as page numbers. Store a Locator plus absolute character offsets.
 - Commits need owner approval unless already given. The owner is a junior dev: explain why, compare alternatives.
 - The `web` package name must stay `web`.
+- Plans follow `docs/superpowers/anthropic-guidance.md` (checks, evidence, fresh sessions, review, scope). When a plan says "follows the guidance", that's the file. New plans name it instead of repeating it.
 
 ## foliate-js
 - Submodule at `apps/web/vendor/foliate-js`, pinned to `78914aef4466eb960965702401634c2cb348e9b1`. After cloning: `git submodule update --init`. Hand-written types: `foliate/foliate-types.ts`; update them when bumping.
