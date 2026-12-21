@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { pageCount } from "./footer";
 import { ANY_COUNT, TOTAL_PAGES, TRUTH_OFFSET, TRUTH_PAGE } from "./fixture-facts";
 import { readerGoTo } from "./reader-hook";
+import { ringContrast } from "./contrast";
 
 const fixture = (name: string) => path.resolve(__dirname, "fixtures", name);
 const shot = (name: string) => path.resolve(__dirname, "__screenshots__", name);
@@ -247,4 +248,53 @@ test("the theme script carries the request's nonce and is not blocked by the CSP
   // Its hash is in the console message, so that one script is ignored and nothing else is.
   const REACT_TIMING_SCRIPT = "sha256-7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M2E4jXw5WZs=";
   expect(violations.filter((v) => !(process.env.E2E_PROD && v.includes(REACT_TIMING_SCRIPT)))).toEqual([]);
+});
+
+test("pressed toolbar button has a ≥ 3:1 cue", async ({ page }) => {
+  await openBook(page);
+  const highlight = page.getByRole("button", { name: "Instant Highlight" });
+  const bookmark = page.getByTestId("bookmark-toggle");
+  await highlight.click();
+  await bookmark.click();
+  await expect(highlight).toHaveAttribute("aria-pressed", "true");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(600, 400);
+  for (const theme of ["Light", "Dark"]) {
+    await choose(page, theme);
+    // Polled: buttons transition their colours (and shadows) when the theme changes.
+    await expect.poll(() => ringContrast(highlight), { message: `${theme} highlight` }).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => ringContrast(bookmark), { message: `${theme} bookmark` }).toBeGreaterThanOrEqual(3);
+    // An unpressed sibling has no ring.
+    expect(await ringContrast(page.getByRole("button", { name: "Instant Copy" }))).toBe(1);
+    await page.screenshot({ path: shot(`ui-25-pressed-${theme.toLowerCase()}.png`), clip: { x: 0, y: 0, width: 1280, height: 120 } });
+  }
+});
+
+test("a pressed toolbar button still shows its keyboard focus ring", async ({ page }) => {
+  await openBook(page);
+  const highlight = page.getByRole("button", { name: "Instant Highlight" });
+  await highlight.click();
+  await page.keyboard.press("Tab"); // the last input was the keyboard, so focus-visible applies
+  await highlight.focus();
+  await expect(highlight).toBeFocused();
+  // The focus ring is 3 px wide; a pressed ring alone is 1.5 px.
+  await expect.poll(() => highlight.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/\b3px\b/);
+});
+
+test("screenshot: pressed buttons in dark with the overlay sidebar open (bars dimmed)", async ({ page }) => {
+  await page.setViewportSize({ width: 1260, height: 766 });
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true, sidebarPinned: false }, version: 0 })));
+  await page.goto("/");
+  await expect(page.getByText("Your library is empty.")).toBeVisible();
+  await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
+  await page.getByTestId("book-card").first().click();
+  await expect(pageCount(page)).toHaveText(ANY_COUNT, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Instant Highlight" }).click();
+  await page.getByTestId("bookmark-toggle").click();
+  await choose(page, "Dark");
+  await expect(page.getByTestId("sidebar")).toBeVisible();
+  await page.mouse.move(900, 400);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: shot("ui-25-pressed-dark-dimmed.png") });
 });
