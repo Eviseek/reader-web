@@ -23,6 +23,8 @@
 # misc
 .DS_Store
 *.pem
+# HTTPS dev certificates (pnpm dev:cert)
+/certificates
 
 # debug
 npm-debug.log*

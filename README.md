@@ -28,6 +28,20 @@ pnpm dev                      # http://localhost:3000
 | `pnpm e2e` | Playwright against `next dev` (Chromium) |
 | `E2E_PROD=1 pnpm e2e` | Same, against `next build && next start` (test hooks compiled out) |
 
+### On a real phone
+The app needs a secure context (`crypto.subtle` for book hashes, `crypto.randomUUID` for IDs), which plain `http://<your-ip>:3000` is not. So the phone gets HTTPS with a locally trusted certificate (mkcert). Mac and phone on the same Wi-Fi.
+
+One-time setup:
+1. `brew install mkcert && mkcert -install` (asks for your Mac password: it adds mkcert's root CA to the keychain).
+2. Send `$(mkcert -CAROOT)/rootCA.pem` to the iPhone (AirDrop), install it in Settings → General → VPN & Device Management, then turn it on in Settings → General → About → Certificate Trust Settings.
+
+Each time:
+```sh
+pnpm dev:cert    # once, and again when the Mac's Wi-Fi IP changes; prints the phone URL
+pnpm dev:https   # https://<Mac name>.local:3000 on the phone
+```
+`next.config.ts` lists the Mac's LAN names in `allowedDevOrigins` (Next blocks dev assets for other hostnames). Debug the phone from Safari on the Mac: Develop → your iPhone (needs Web Inspector on in the phone's Safari settings).
+
 `apps/web/e2e/walkthrough.spec.ts` is the whole Phase 1 story in one browser session (import, read, dark + Literata, highlight split/merge, copy, bookmark, search, reload). Its screenshots are `apps/web/e2e/__screenshots__/walkthrough-*.png`.
 
 ## Architecture in short
