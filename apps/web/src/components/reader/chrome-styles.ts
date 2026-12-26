@@ -19,10 +19,14 @@ export const BACKDROP_TINT = "bg-black/30";
 
 /**
  * Outline icon button in the top bar's icon group: plain icon, subtle rounded background on
- * hover or while it is pressed. Shared by the bookmark and select-mode buttons.
+ * hover or while it is pressed. Shared by the bookmark and select-mode buttons, and the mobile
+ * top bar. Pressed also draws a 1.5 px `--foreground` ring (≥ 3:1 on the bar, WCAG 1.4.11): the
+ * tint alone is about 1.15:1. A pressed button with keyboard focus keeps the 3 px focus ring: the
+ * compound `aria-pressed:focus-visible:` variant is written out because the plain `aria-pressed:`
+ * ring would otherwise override `focus-visible:ring-3` from the base button.
  */
 export const TOOLBAR_ICON_BUTTON =
-  "text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground dark:aria-pressed:bg-white/10 [&_svg]:size-4.5";
+  "text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:ring-[1.5px] aria-pressed:ring-foreground aria-pressed:focus-visible:ring-3 aria-pressed:focus-visible:ring-ring/50 dark:aria-pressed:bg-white/10 [&_svg]:size-4.5";
 export const TOOLBAR_ICON_STROKE = 1.75;
 
 /** Mobile bar controls are at least 44×44 px (WCAG 2.5.5); added to `TOOLBAR_ICON_BUTTON`. */

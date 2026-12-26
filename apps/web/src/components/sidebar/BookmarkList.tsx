@@ -19,14 +19,17 @@ function snippetOf(label: string, chapter: string | undefined): string {
 
 /**
  * The Bookmarks tab: bookmarks in book order, grouped under a heading per chapter; each entry shows
- * "p. N" and a snippet. Clicking an entry jumps there; the trailing × removes it.
+ * "p. N" and a snippet. Clicking an entry jumps there; the trailing × removes it. `touch` makes
+ * the entry and its × at least 44×44 (mobile).
  */
 export function BookmarkList({
   onJump,
   empty,
+  touch = false,
 }: {
   onJump: (target: { cfi: string } | { charOffset: number }) => void;
   empty: ReactNode;
+  touch?: boolean;
 }) {
   const { book, bookmarks, removeBookmark } = useReaderContext();
   const map = book.pageMap;
@@ -51,7 +54,7 @@ export function BookmarkList({
                   <button
                     type="button"
                     onClick={() => onJump(b.locator.cfi ? { cfi: b.locator.cfi } : { charOffset: b.charOffset })}
-                    className="min-w-0 flex-1 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className={`min-w-0 flex-1 ${touch ? "min-h-11 " : ""}rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50`}
                   >
                     <span className="block text-xs tabular-nums text-muted-foreground">{page}</span>
                     {snippet && <span className="mt-1 block break-words font-serif text-sm leading-snug">{snippet}</span>}
@@ -61,7 +64,8 @@ export function BookmarkList({
                     aria-label={`Remove bookmark: ${page}`}
                     title="Remove bookmark"
                     onClick={() => void removeBookmark(b.id)}
-                    className="mt-1.5 mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-black/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/10"
+                    // 44 px and flush to the row's corner with `touch`; 24 px and inset on desktop.
+                    className={`${touch ? "flex size-11" : "mt-1.5 mr-1 flex size-6"} shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-black/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/10`}
                   >
                     <X className="size-4" />
                   </button>

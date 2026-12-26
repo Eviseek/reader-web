@@ -15,14 +15,17 @@ export function snippet(text: string): string {
 
 /**
  * The Highlights tab: one card per highlight, in book order, with the snippet and
- * "Chapter label · p. N". Clicking a card goes to the highlight.
+ * "Chapter label · p. N". Clicking a card goes to the highlight. `touch` makes each card at least
+ * 44 px tall (mobile).
  */
 export function HighlightList({
   onJump,
   empty,
+  touch = false,
 }: {
   onJump: (target: { cfi: string } | { charOffset: number }) => void;
   empty: ReactNode;
+  touch?: boolean;
 }) {
   const { book, highlights } = useReaderContext();
   const map = book.pageMap;
@@ -43,7 +46,7 @@ export function HighlightList({
             data-testid="highlight-card"
             // The CFI points at the highlight itself; the span's offset is the fallback.
             onClick={() => onJump(h.locator.cfi ? { cfi: h.locator.cfi } : { charOffset: h.span.start })}
-            className="flex w-full gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5"
+            className={`flex w-full ${touch ? "min-h-11 " : ""}gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5`}
           >
             <span
               aria-hidden

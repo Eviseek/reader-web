@@ -39,6 +39,7 @@ export function Sidebar({ overlay, leaving = false }: { overlay: boolean; leavin
   // Unmounting while holding focus (no `leaving` phase with reduced motion, or a close that skips
   // it): hand focus to the book. The cleanup runs before React removes the node, so focus is still
   // inside the panel when checked.
+  // Runs only on unmount because focusBook is stable (useCallback with [] in ReaderView).
   useLayoutEffect(() => {
     const panel = panelRef.current;
     return () => {

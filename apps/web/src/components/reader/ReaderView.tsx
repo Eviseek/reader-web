@@ -379,14 +379,17 @@ function ReaderScreen({ book, file, progress, store }: Loaded & { store: Library
   if (!chrome.visible && mobilePanel !== null) setMobilePanel(null);
   // Review Focus 1: the phone's ✕ hides the bars even while auto-hide is off (sidebar pinned),
   // and only a bar-zone poke brings them back. Crossing 768 px (a rotation, a resize) shows them
-  // again, so the other layout never starts with its bars hidden.
+  // again, so the other layout never starts with its bars hidden. It also drops the Go back pill
+  // and its return point: the phone has no pill (#21), and one kept through a round trip would
+  // come back on desktop with a fresh 5 s and an old place to go back to.
   const { poke } = chrome;
   const lastNarrow = useRef(narrow);
   useEffect(() => {
     if (lastNarrow.current === narrow) return;
     lastNarrow.current = narrow;
     poke();
-  }, [narrow, poke]);
+    hidePill();
+  }, [narrow, poke, hidePill]);
 
   // #22, phone only: a tap on the left 30 % of the page goes back, on the right 30 % forward
   // (through reader.prev/next, which serialize turns), and in the middle toggles the bars. An
