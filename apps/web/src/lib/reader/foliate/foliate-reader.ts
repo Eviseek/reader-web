@@ -12,6 +12,7 @@ import type {
   SearchOptions,
   SelectionEvent,
   SpanDescription,
+  TapEvent,
 } from "../reader";
 import { bucketByToc, continuesInto } from "../search-groups";
 import { normalizedText, offsetOfPoint, rangeFromOffsets, trimSpan } from "../text-offsets";
@@ -27,6 +28,10 @@ const Overlayer = OverlayerJs as unknown as { highlight: DrawFn; outline: DrawFn
 const FLASH_KEY = "reader-flash";
 const FLASH_MS = 1200;
 const CONTEXT_CHARS = 40;
+/** A tap (#22) lifts within this long of the press… */
+const TAP_MAX_MS = 500;
+/** …and moves less than this (a swipe moves more, and foliate turns the page for it). */
+const TAP_SLOP_PX = 10;
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
 
@@ -35,7 +40,11 @@ type DrawnOverlay = { range: Range; element: SVGElement };
 /** Install window.__readerTest (see ../test-hook.ts) outside production builds. */
 const TEST_HOOK = process.env.NODE_ENV !== "production";
 
-type Handlers = { relocate: Set<(e: RelocateEvent) => void>; selection: Set<(e: SelectionEvent) => void> };
+type Handlers = {
+  relocate: Set<(e: RelocateEvent) => void>;
+  selection: Set<(e: SelectionEvent) => void>;
+  tap: Set<(e: TapEvent) => void>;
+};
 
 export class FoliateReader implements Reader {
   private container: HTMLElement | null = null;
@@ -57,7 +66,7 @@ export class FoliateReader implements Reader {
   /** Number of search() calls, exposed to the e2e hook. */
   private searchCalls = 0;
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
-  private handlers: Handlers = { relocate: new Set(), selection: new Set() };
+  private handlers: Handlers = { relocate: new Set(), selection: new Set(), tap: new Set() };
 
   mount(el: HTMLElement): void {
     this.container = el;
@@ -362,7 +371,11 @@ export class FoliateReader implements Reader {
 
   on(e: "relocate", h: (e: RelocateEvent) => void): () => void;
   on(e: "selection", h: (e: SelectionEvent) => void): () => void;
-  on(e: "relocate" | "selection", h: ((e: RelocateEvent) => void) | ((e: SelectionEvent) => void)): () => void {
+  on(e: "tap", h: (e: TapEvent) => void): () => void;
+  on(
+    e: "relocate" | "selection" | "tap",
+    h: ((e: RelocateEvent) => void) | ((e: SelectionEvent) => void) | ((e: TapEvent) => void),
+  ): () => void {
     const set = this.handlers[e] as Set<typeof h>;
     set.add(h);
     return () => set.delete(h);
@@ -450,6 +463,7 @@ export class FoliateReader implements Reader {
   private onSectionLoad(doc: Document, index: number): void {
     const emit = () => setTimeout(() => this.emitSelection(doc, index), 0);
     doc.addEventListener("pointerup", emit);
+    this.detectTaps(doc);
     doc.addEventListener("keyup", (e) => {
       if (e.shiftKey || e.key === "Shift") emit();
     });
@@ -471,6 +485,69 @@ export class FoliateReader implements Reader {
       this.view?.dispatchEvent(forwarded);
       if (forwarded.defaultPrevented) e.preventDefault();
     });
+  }
+
+  /**
+   * Emits `tap` (#22) for a short, still press on the page. Detected here because the book
+   * iframe's pointer events never reach the app's page. Not a tap: a press held 500 ms or more
+   * (a long press selects text), one that moves 10 px or more (a swipe, which foliate's paginator
+   * turns the page for), one that starts or ends with a selection up (it only dismisses it, or
+   * made it), and one on a link (foliate follows it) or on a highlight.
+   */
+  private detectTaps(doc: Document): void {
+    let down: { id: number; x: number; y: number; t: number } | null = null;
+    const hasSelection = () => {
+      const sel = doc.getSelection();
+      return !!sel && sel.rangeCount > 0 && !sel.isCollapsed;
+    };
+    doc.addEventListener("pointerdown", (e) => {
+      // screenX/Y, not clientX/Y: a swipe scrolls the iframe under the finger, which moves the
+      // client point even when the finger holds still.
+      down = e.isPrimary && e.button === 0 && !hasSelection() ? { id: e.pointerId, x: e.screenX, y: e.screenY, t: e.timeStamp } : null;
+    });
+    doc.addEventListener("pointercancel", () => {
+      down = null;
+    });
+    doc.addEventListener("pointerup", (e) => {
+      const d = down;
+      down = null;
+      if (!d || e.pointerId !== d.id) return;
+      if (e.timeStamp - d.t >= TAP_MAX_MS || Math.hypot(e.screenX - d.x, e.screenY - d.y) >= TAP_SLOP_PX) return;
+      // Not `instanceof Element`: the target belongs to the iframe's realm.
+      const target = e.target as { closest?(selector: string): unknown } | null;
+      if (target?.closest?.("a[href]")) return;
+      if (this.highlightAt(doc, e.clientX, e.clientY)) return;
+      const x = this.tapX(doc, e.clientX);
+      if (x === null) return;
+      // After the selection handler's turn (also a timeout), so a selection made by this very
+      // press (e.g. a double tap on a word) is seen.
+      setTimeout(() => {
+        if (hasSelection()) return;
+        const event: TapEvent = { x };
+        for (const h of this.handlers.tap) h(event);
+      }, 0);
+    });
+  }
+
+  /** Whether a drawn highlight (not a search mark or a flash) is under a point of `doc`. */
+  private highlightAt(doc: Document, x: number, y: number): boolean {
+    const overlayer = this.view?.renderer.getContents().find((c) => c.doc === doc)?.overlayer;
+    const [key] = overlayer?.hitTest({ x, y }) ?? [];
+    return key !== undefined && this.drawn.has(key);
+  }
+
+  /**
+   * A point's x in `doc` as a fraction of the book area's width. In paginated mode the iframe is
+   * many columns wide and scrolled, so go through its rect in the page.
+   */
+  private tapX(doc: Document, clientX: number): number | null {
+    const frame = doc.defaultView?.frameElement;
+    const view = this.view;
+    if (!frame || !view) return null;
+    const area = view.getBoundingClientRect();
+    if (area.width <= 0) return null;
+    const x = (frame.getBoundingClientRect().left + clientX - area.left) / area.width;
+    return Math.min(1, Math.max(0, x));
   }
 
   private emitSelection(doc: Document, index: number): void {

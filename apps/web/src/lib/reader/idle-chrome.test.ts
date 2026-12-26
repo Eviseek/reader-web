@@ -86,6 +86,78 @@ describe("IdleChrome", () => {
     expect(onChange).toHaveBeenCalledTimes(2);
   });
 
+  it("hideNow hides at once and a poke shows again", () => {
+    const { chrome, onChange } = make();
+    chrome.setEnabled(true);
+    vi.advanceTimersByTime(1000);
+    chrome.hideNow();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+    // The pending timer is cleared: nothing more happens by itself.
+    vi.advanceTimersByTime(60_000);
+    expect(onChange).toHaveBeenCalledOnce();
+    chrome.poke();
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    // Shown again by a poke, it hides after the delay as usual.
+    vi.advanceTimersByTime(3000);
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(onChange).toHaveBeenCalledTimes(3);
+  });
+
+  it("hideNow hides even while a hold is on; releasing the hold doesn't show again", () => {
+    const { chrome, onChange } = make();
+    chrome.setEnabled(true);
+    chrome.hold("zone-top", true); // the pointer is still over the bar that held the ✕
+    chrome.hideNow();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+    chrome.hold("zone-top", false);
+    vi.advanceTimersByTime(60_000);
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("hideNow works while disabled (sidebar pinned), and a poke or a new hold shows again", () => {
+    const { chrome, onChange } = make();
+    chrome.hideNow();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+    chrome.poke();
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    // Disabled: no timer, so it stays shown.
+    vi.advanceTimersByTime(60_000);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    chrome.hideNow();
+    chrome.hold("zone-top", true); // keyboard focus moving into the bar
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    expect(onChange).toHaveBeenCalledTimes(4);
+  });
+
+  it("toggle() hides shown chrome and shows hidden chrome (a middle tap on a phone, #22)", () => {
+    const { chrome, onChange } = make(); // disabled, as on a phone
+    chrome.toggle();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+    chrome.toggle();
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    // Disabled: no timer, so it stays shown.
+    vi.advanceTimersByTime(60_000);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("toggle() hides even while a hold is on (a middle tap with a panel open)", () => {
+    const { chrome, onChange } = make();
+    chrome.hold("panel:progress", true);
+    chrome.toggle();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("show() shows at once, and while enabled the delay hides it again", () => {
+    const { chrome, onChange } = make();
+    chrome.setEnabled(true);
+    chrome.hideNow();
+    chrome.show();
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    vi.advanceTimersByTime(3000);
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(onChange).toHaveBeenCalledTimes(3);
+  });
+
   it("dispose() clears the timer: no calls after it", () => {
     const { chrome, onChange } = make();
     chrome.setEnabled(true);

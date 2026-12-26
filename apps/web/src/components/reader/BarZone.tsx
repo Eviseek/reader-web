@@ -23,40 +23,56 @@ const TAP_CLICK_MS = 500;
  * runs right up to the zone's edge. (Menus and tooltips are portaled, so the clip doesn't cut them.)
  *
  * `data-autohide` marks it for ReaderView, which moves stray mouse focus out when the bars hide.
+ *
+ * `revealOnTap={false}` (the phone's bottom zone, #22): while the bar is hidden, a touch or pen
+ * press on the zone is ignored, so it doesn't bring the bars back. The mouse still reveals them.
  */
 export function BarZone({
   edge,
   visible,
   dimmed,
+  tintShown,
   onActivity,
   onHold,
   ambient,
+  revealOnTap = true,
   children,
 }: {
   edge: "top" | "bottom";
   visible: boolean;
   /** The overlay sidebar's backdrop is up: tint the zone like the page under the backdrop. */
   dimmed: boolean;
+  /** The tint's target: faded in while the backdrop is shown, faded out as it leaves. */
+  tintShown: boolean;
   onActivity(): void;
   onHold(on: boolean): void;
   ambient: ReactNode;
+  /** Whether a touch or pen press on the hidden bar's zone shows it (default true). */
+  revealOnTap?: boolean;
   children: ReactNode;
 }) {
   const engagement = useEngagement(onHold);
   const swallowTapClick = useTapRevealGuard();
+  // A finger on the hidden zone must not reveal it, by activity or by a hold (a hold shows the
+  // chrome too). Once the bar is shown, the zone works as usual.
+  const ignored = (e: PointerEvent) => !revealOnTap && !visible && e.pointerType !== "mouse";
   return (
     <div
       data-testid={`bar-zone-${edge}`}
       data-autohide=""
       className="relative z-35 h-12 shrink-0 overflow-hidden bg-reading"
       onPointerEnter={(e) => {
+        if (ignored(e)) return;
         swallowTapClick(e, visible);
         engagement.onPointerEnter();
         onActivity();
       }}
       onPointerLeave={engagement.onPointerLeave}
-      onPointerMove={onActivity}
+      onPointerMove={(e) => {
+        if (!ignored(e)) onActivity();
+      }}
       onPointerDown={(e) => {
+        if (ignored(e)) return;
         swallowTapClick(e, visible);
         onActivity();
       }}
@@ -78,7 +94,7 @@ export function BarZone({
         <div
           aria-hidden
           data-testid="bar-zone-tint"
-          className={`pointer-events-none absolute inset-0 ${BACKDROP_TINT} ${FADE} ${visible ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute inset-0 ${BACKDROP_TINT} ${FADE} ${tintShown ? "opacity-100" : "opacity-0"}`}
         />
       )}
     </div>

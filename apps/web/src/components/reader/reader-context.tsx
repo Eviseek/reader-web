@@ -32,16 +32,27 @@ export type ReaderContextValue = {
   /** Removes one bookmark by id. Errors show as a toast. */
   removeBookmark(id: string): Promise<void>;
   /**
-   * Whether the sidebar is shown right now. Below 768 px it starts closed on every load and
-   * its state is not saved; on wider screens it follows the saved `sidebarOpen` setting.
+   * Whether the sidebar is shown right now: the saved `sidebarOpen` setting. Below 768 px
+   * (`narrow`) there is no sidebar (the mobile contents view replaces it), so it is never open.
    */
-  sidebar: { open: boolean; toggle(): void; close(): void; /** Laid over the page with a backdrop. */ overlay: boolean };
+  sidebar: { open: boolean; toggle(): void; close(): void; /** Laid over the page with a backdrop. */ overlay: boolean; /** An overlay sidebar is sliding out: its backdrop is still fading. */ leaving: boolean };
   /**
-   * Auto-hide of the bars and the overlay sidebar (#8), on while the sidebar is unpinned.
-   * `poke` is for the bar zones only (pointer activity there); `hold` keeps everything shown
-   * while its reason is on (pointer or keyboard focus in a bar or the overlay sidebar, a menu).
+   * Auto-hide of the bars and the overlay sidebar (#8), on while the sidebar is unpinned, and
+   * never on a phone (owner decision 0). `poke` is for the bar zones only (pointer activity
+   * there); `hold` keeps everything shown while its reason is on (pointer or keyboard focus in a
+   * bar or the overlay sidebar, a menu). `hideNow` hides the bars at once (the mobile ✕); a later
+   * poke from a bar zone, or `show`, shows them. `toggle` is the phone's middle tap (#22).
    */
-  chrome: { visible: boolean; poke(): void; hold(reason: string, on: boolean): void };
+  chrome: {
+    visible: boolean;
+    poke(): void;
+    hold(reason: string, on: boolean): void;
+    hideNow(): void;
+    show(): void;
+    toggle(): void;
+  };
+  /** The viewport is below 768 px: the mobile bars and contents view instead of the desktop ones. */
+  narrow: boolean;
 };
 
 export const ReaderContext = createContext<ReaderContextValue | null>(null);

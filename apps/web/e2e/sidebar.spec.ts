@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { resolveColors, textContrast } from "./contrast";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
 import { ANY_COUNT, TRUTH_PAGE } from "./fixture-facts";
 
@@ -238,6 +239,41 @@ test.describe("slide (#18)", () => {
     expect((await sidebar(page).boundingBox())!.x).toBe(0);
   });
 
+  test("bar tint fades out with the backdrop", async ({ page }) => {
+    await openOverlay(page);
+    // Same frame as the click: the tint and the backdrop both still exist.
+    const during = await page.evaluate(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+      await Promise.resolve();
+      return {
+        tints: document.querySelectorAll("[data-testid=bar-zone-tint]").length,
+        backdrop: document.querySelectorAll("[data-testid=sidebar-backdrop]").length,
+      };
+    });
+    expect(during, "tint and backdrop still mounted while they fade").toEqual({ tints: 2, backdrop: 1 });
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("bar-zone-tint")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-backdrop")).toHaveCount(0);
+  });
+
+  test("closing then reopening within 100 ms brings the bar tint back to full", async ({ page }) => {
+    await openOverlay(page);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          document.querySelector<HTMLButtonElement>('[data-testid=sidebar] button[aria-label="Hide sidebar"]')!.click();
+          setTimeout(() => {
+            document.querySelector<HTMLButtonElement>('button[aria-label="Toggle sidebar"]')!.click();
+            resolve();
+          }, 100);
+        }),
+    );
+    await page.waitForTimeout(300);
+    const tints = page.getByTestId("bar-zone-tint");
+    await expect(tints).toHaveCount(2);
+    for (const i of [0, 1]) expect(await css(tints.nth(i), "opacity")).toBe("1");
+  });
+
   test("focus leaves a closing sidebar", async ({ page }) => {
     await openOverlay(page);
     await page.keyboard.press("Tab"); // from the clicked pin button to the next control in the panel
@@ -266,6 +302,28 @@ test.describe("slide (#18)", () => {
     );
     expect(gone).toBe(true);
   });
+
+  for (const how of ["Enter on Hide sidebar", "Escape"] as const) {
+    test(`reduced motion: closing with ${how} puts focus on the book`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 1260, height: 766 });
+      await openOverlay(page);
+      if (how === "Escape") {
+        await page.keyboard.press("Tab");
+      } else {
+        await page.getByRole("button", { name: "Hide sidebar" }).focus();
+      }
+      expect(await sidebar(page).evaluate((el) => el.contains(document.activeElement) && document.activeElement !== el)).toBe(true);
+      await page.keyboard.press(how === "Escape" ? "Escape" : "Enter");
+      await expect(sidebar(page)).toHaveCount(0);
+      await expect(page.getByTestId("book-area")).toBeFocused();
+      const from = await currentPage(page);
+      await expect(async () => {
+        await page.keyboard.press("Space");
+        expect(await currentPage(page)).toBeGreaterThan(from);
+      }).toPass({ intervals: [250], timeout: 15_000 });
+    });
+  }
 });
 
 test("unpinned, the sidebar overlays the page and closes after a jump", async ({ page }) => {
@@ -306,27 +364,30 @@ test("opening and closing the pinned sidebar resizes the text area (two-page rul
   await expect.poll(() => columnCount(page)).toBe("2");
 });
 
-test("below 768 px the sidebar starts closed even if saved as open, and the saved value is kept", async ({ page }) => {
+// Below 768 px the phone layout has no sidebar: ☰ "Contents" opens a full-page view instead
+// (#20, mobile.spec.ts). These replace the old narrow overlay-sidebar tests.
+test("below 768 px there is no sidebar even if saved as open, and the saved value is kept", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 800 });
   await page.addInitScript(() =>
     localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarOpen: true }, version: 0 })),
   );
   await openPride(page);
-  await expect(sidebar(page)).toBeHidden();
-  await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  await expect(sidebar(page)).toBeVisible();
-  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+  await expect(sidebar(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Toggle sidebar" })).toHaveCount(0);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reader-settings-v1") ?? "{}").state.sidebarOpen);
   expect(saved).toBe(true);
+  // Wider again, the saved open sidebar is back.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(sidebar(page)).toBeVisible();
 });
 
-test("below 768 px the sidebar is an overlay with a backdrop", async ({ page }) => {
+test("below 768 px Contents replaces the overlay sidebar: a full-page view, no backdrop", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await openPride(page);
-  await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
-  await page.getByTestId("sidebar-backdrop").click({ position: { x: 560, y: 400 } });
-  await expect(sidebar(page)).toBeHidden();
+  await page.getByRole("button", { name: "Contents", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Contents" })).toBeVisible();
+  await expect(page.getByTestId("sidebar-backdrop")).toHaveCount(0);
+  await expect(sidebar(page)).toHaveCount(0);
 });
 
 test("the Highlights and Bookmarks tabs show quiet placeholders", async ({ page }) => {
@@ -455,3 +516,21 @@ test("screenshot: go back pill", async ({ page }) => {
   await expect(pill(page)).toBeVisible();
   await page.screenshot({ path: shot("ui-07-go-back.png") });
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Go back pill stands out from the page (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 1260, height: 766 });
+    await onePageLayout(page);
+    await openPride(page);
+    await chapter(page, "CHAPTER III").click();
+    await expect(pill(page)).toBeVisible();
+    // `main` itself is transparent: the page surface is the `--reading` colour behind it. Resolve
+    // both through a canvas so oklch and hex compare as the sRGB the user sees.
+    const { own: pillRgb, reading: pageRgb } = await resolveColors(pill(page));
+    expect(pillRgb).not.toEqual(pageRgb);
+    expect(await textContrast(pill(page), "own")).toBeGreaterThanOrEqual(4.5);
+    // Look at it next to the light one.
+    if (theme === "dark") await page.screenshot({ path: shot("ui-21-pill-dark.png") });
+  });
+}
