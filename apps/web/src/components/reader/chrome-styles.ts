@@ -24,3 +24,15 @@ export const BACKDROP_TINT = "bg-black/30";
 export const TOOLBAR_ICON_BUTTON =
   "text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground dark:aria-pressed:bg-white/10 [&_svg]:size-4.5";
 export const TOOLBAR_ICON_STROKE = 1.75;
+
+/** Mobile bar controls are at least 44×44 px (WCAG 2.5.5); added to `TOOLBAR_ICON_BUTTON`. */
+export const MOBILE_TOUCH_TARGET = "size-11";
+
+/**
+ * The mobile bottom bar's icon buttons. While a button's panel (or the contents view) is open
+ * (`aria-expanded`), it shows the accent colour, the rust of the chapter headings
+ * (`--group-heading`, ≥ 4.5:1 on `--reading` in both themes), on the same tint as a pressed
+ * toolbar button, so the state isn't told by colour alone.
+ */
+export const MOBILE_BAR_BUTTON =
+  "size-11 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-group-heading aria-expanded:hover:text-group-heading dark:aria-expanded:bg-white/10 [&_svg]:size-5";

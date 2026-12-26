@@ -63,7 +63,7 @@ Collected after Phase 1 (PRs #1–#13). Items #1–#12 are done (PRs #14–#22; 
 
 Mobile = viewport below 768 px (the app's existing "narrow" breakpoint). Desktop and tablets (768 px and up) stay as they are.
 
-19. **Mobile top bar.** Only three buttons: **Bookmark**, **Highlight**, **Copy**, and on the right side an **✕** that closes both bars. No back arrow, no book title, no page-layout choice (mobile is always one page), no text-size or Aa controls.
+19. **Mobile top bar.** Only three buttons: **Bookmark**, **Highlight**, **Copy**, and on the right side an **✕** that closes both bars. No back arrow, no book title, no page-layout choice (mobile is always one page), no text-size or Aa controls. **Done (`ui/18-mobile-bars`).**
 20. **Mobile bottom bar.** Four icons in a row (reference: `img/mobile-bottom-bar-reference.png`; its headphones icon is not part of our version):
     - **☰ list icon:** opens a **full-page** contents view: the book (cover, title, author), the chapters, search, and the Chapters / Highlights / Bookmarks tab buttons at the bottom (today's sidebar, filling the screen).
     - **☀ themes icon:** opens a theme panel (like the progress panel): a **"Color"** title, then a **horizontal pill list of themes**. For now only **Light** and **Dark**.
@@ -71,9 +71,9 @@ Mobile = viewport below 768 px (the app's existing "narrow" breakpoint). Desktop
     - **A icon:** opens the reading settings panel (like the progress panel): a **slider for text size**, and a **horizontal pill list of font names** (each pill a font, one selected).
     - The ‹ › prev/next buttons are dropped on mobile. The `x/x` count is **not** in the top or bottom bar on mobile; it shows only in the progress panel and in the hidden-bars corner (#23). No Library link on mobile. The theme pills always have one selected.
     - **The theme, progress and reading-settings panels open from the bottom bar** (owner, 2026-12-21): the bottom bar "expands" upward to show them, as one surface with the icon row. Nothing slides in from the side. (☰ is the exception: a full page.)
-21. **No Go back pill on mobile.**
+21. **No Go back pill on mobile.** **Done (`ui/18-mobile-bars`).**
 22. **Mobile taps and swipes.**
     - **Turning pages:** tap the **left** side of the page to go back, the **right** side to go forward, or **swipe**.
     - **Hiding both bars:** tap the **middle** of the page while the bars are shown, or tap the **✕** at the right of the top bar.
     - **Showing both bars:** tap the **middle** of the page, or tap the empty space at the **top** where the top bar usually is. The space at the bottom does **not** bring them back.
-23. **Mobile, bars hidden: only three things on screen.** The chapter title in the **top-left** corner, in a smaller font. The book text. The page count `x/x` in the **bottom-right** corner, also smaller. Both keep today's grey (owner, 2026-12-21: no extra fading, it's grey already).
+23. **Mobile, bars hidden: only three things on screen.** The chapter title in the **top-left** corner, in a smaller font. The book text. The page count `x/x` in the **bottom-right** corner, also smaller. Both keep today's grey (owner, 2026-12-21: no extra fading, it's grey already). **Done (`ui/18-mobile-bars`).**
