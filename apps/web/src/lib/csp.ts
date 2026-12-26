@@ -21,6 +21,8 @@ export function contentSecurityPolicy(nonce: string, isDev: boolean): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    // 'self', not 'none': the book's blob: iframes inherit this policy, and WebKit (all iOS
+    // browsers) then refuses to show them inside our own page. Other sites still can't frame us.
+    "frame-ancestors 'self'",
   ].join("; ");
 }
