@@ -35,7 +35,7 @@ export type ReaderContextValue = {
    * Whether the sidebar is shown right now: the saved `sidebarOpen` setting. Below 768 px
    * (`narrow`) there is no sidebar (the mobile contents view replaces it), so it is never open.
    */
-  sidebar: { open: boolean; toggle(): void; close(): void; /** Laid over the page with a backdrop. */ overlay: boolean };
+  sidebar: { open: boolean; toggle(): void; close(): void; /** Laid over the page with a backdrop. */ overlay: boolean; /** An overlay sidebar is sliding out: its backdrop is still fading. */ leaving: boolean };
   /**
    * Auto-hide of the bars and the overlay sidebar (#8), on while the sidebar is unpinned, and
    * never on a phone (owner decision 0). `poke` is for the bar zones only (pointer activity

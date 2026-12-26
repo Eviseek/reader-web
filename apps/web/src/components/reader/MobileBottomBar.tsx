@@ -116,6 +116,7 @@ export function MobileBottomBar({
         edge="bottom"
         visible={chrome.visible}
         dimmed={false}
+        tintShown={false}
         onActivity={chrome.poke}
         onHold={(on) => chrome.hold("zone-bottom", on)}
         ambient={<AmbientPage count={relocate ? `${slider.shown}/${slider.total}` : null} variant="mobile" />}
