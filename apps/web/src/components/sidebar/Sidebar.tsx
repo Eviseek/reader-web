@@ -36,6 +36,15 @@ export function Sidebar({ overlay, leaving = false }: { overlay: boolean; leavin
   useLayoutEffect(() => {
     if (leaving && panelRef.current?.contains(document.activeElement)) focusBook();
   }, [leaving, focusBook]);
+  // Unmounting while holding focus (no `leaving` phase with reduced motion, or a close that skips
+  // it): hand focus to the book. The cleanup runs before React removes the node, so focus is still
+  // inside the panel when checked.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    return () => {
+      if (panel?.contains(document.activeElement)) focusBook();
+    };
+  }, [focusBook]);
   // Gone (leaving, or auto-hidden), the panel and its backdrop must let clicks through to the page.
   const gone = leaving || !chrome.visible;
   const hidden = "pointer-events-none opacity-0";
