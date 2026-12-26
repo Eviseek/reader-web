@@ -5,8 +5,9 @@ export const AUTO_HIDE_DELAY_MS = 3000;
  * Whether the reader's chrome (top and bottom bars, overlay sidebar) is shown. It is visible
  * while disabled, while any hold is on (pointer or keyboard focus in a bar, an open menu), or
  * within `delayMs` of the last `poke()` or released hold. `onChange` fires only on a change.
- * `hideNow()` (the mobile ✕) hides at once, in any state; the next `poke()` or new hold shows
- * the chrome again, also while disabled.
+ * `hideNow()` (the mobile ✕) hides at once, in any state; the next `poke()`, `show()` or new hold
+ * shows the chrome again, also while disabled. `toggle()` (a middle tap on a phone, #22) is
+ * `hideNow()` when shown and `show()` when hidden.
  *
  * A plain class rather than a hook, so its timing can be tested with fake timers and no React.
  */
@@ -25,8 +26,19 @@ export class IdleChrome {
   /** Activity: show now, and hide `delayMs` later unless something else happens. */
   poke(): void {
     if (this.disposed) return;
-    this.show(); // a no-op unless hidden; while disabled, only `hideNow` can have hidden it
+    this.set(true); // a no-op unless hidden; while disabled, only `hideNow` can have hidden it
     if (this.enabled) this.restart();
+  }
+
+  /** Shows at once (a tap asking for the bars); while enabled, the delay then hides it again. */
+  show(): void {
+    this.poke();
+  }
+
+  /** Hides when shown, shows when hidden (a middle tap on a phone, #22). */
+  toggle(): void {
+    if (this.visible) this.hideNow();
+    else this.show();
   }
 
   /**
@@ -45,12 +57,12 @@ export class IdleChrome {
     if (on) this.holds.add(reason);
     else if (!this.holds.delete(reason)) return;
     if (!this.enabled) {
-      if (on) this.show(); // undoes a `hideNow` (e.g. keyboard focus moving into a bar)
+      if (on) this.set(true); // undoes a `hideNow` (e.g. keyboard focus moving into a bar)
       return;
     }
     if (this.holds.size > 0) {
       clearTimeout(this.timer);
-      this.show();
+      this.set(true);
     } else {
       // The delay runs from when the last holder let go (e.g. the pointer left the bar).
       this.restart();
@@ -65,7 +77,7 @@ export class IdleChrome {
       this.restart();
     } else {
       clearTimeout(this.timer);
-      this.show();
+      this.set(true);
     }
   }
 
@@ -78,10 +90,6 @@ export class IdleChrome {
     clearTimeout(this.timer);
     if (this.holds.size > 0) return;
     this.timer = setTimeout(() => this.set(false), this.delayMs);
-  }
-
-  private show(): void {
-    this.set(true);
   }
 
   private set(visible: boolean): void {

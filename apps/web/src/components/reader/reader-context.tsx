@@ -37,12 +37,20 @@ export type ReaderContextValue = {
    */
   sidebar: { open: boolean; toggle(): void; close(): void; /** Laid over the page with a backdrop. */ overlay: boolean };
   /**
-   * Auto-hide of the bars and the overlay sidebar (#8), on while the sidebar is unpinned.
-   * `poke` is for the bar zones only (pointer activity there); `hold` keeps everything shown
-   * while its reason is on (pointer or keyboard focus in a bar or the overlay sidebar, a menu).
-   * `hideNow` hides the bars at once (the mobile ✕); a later poke from a bar zone shows them.
+   * Auto-hide of the bars and the overlay sidebar (#8), on while the sidebar is unpinned, and
+   * never on a phone (owner decision 0). `poke` is for the bar zones only (pointer activity
+   * there); `hold` keeps everything shown while its reason is on (pointer or keyboard focus in a
+   * bar or the overlay sidebar, a menu). `hideNow` hides the bars at once (the mobile ✕); a later
+   * poke from a bar zone, or `show`, shows them. `toggle` is the phone's middle tap (#22).
    */
-  chrome: { visible: boolean; poke(): void; hold(reason: string, on: boolean): void; hideNow(): void };
+  chrome: {
+    visible: boolean;
+    poke(): void;
+    hold(reason: string, on: boolean): void;
+    hideNow(): void;
+    show(): void;
+    toggle(): void;
+  };
   /** The viewport is below 768 px: the mobile bars and contents view instead of the desktop ones. */
   narrow: boolean;
 };

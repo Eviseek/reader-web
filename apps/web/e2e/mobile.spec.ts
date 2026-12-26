@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ANY_COUNT } from "./fixture-facts";
-import { readerGoTo } from "./reader-hook";
+import { highlightOverlay, readerGoTo } from "./reader-hook";
 
 // The phone layout (#19–#23): below 768 px the reader has its own top and bottom bars, a
 // full-page contents view instead of the sidebar, and no Go back pill.
@@ -505,7 +505,8 @@ test("progress panel: the count pill and a slider whose thumb shows the percent;
 });
 
 test("panels: the bars don't auto-hide while one is open, and Escape closes it", async ({ page }) => {
-  // Auto-hide on (sidebar not pinned), so a hold is what keeps the bars up.
+  // Sidebar not pinned, which turns auto-hide on at desktop sizes. On a phone it is off (owner
+  // decision 0, #22), so this also checks that nothing hides the bars under an open panel.
   await page.addInitScript(() =>
     localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarPinned: false, sidebarOpen: false }, version: 0 })));
   await openPhone(page);
@@ -546,3 +547,218 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 }
+
+// ---- #22: taps and swipes ----
+
+test.describe("taps and swipes (#22)", () => {
+  test.use({ hasTouch: true });
+  test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: "reduce" }));
+
+  /** A point in the book area: `fx` is a fraction of its width, `fy` of its height. */
+  const inBook = async (page: Page, fx: number, fy = 0.4) => {
+    const b = (await page.getByTestId("book-area").boundingBox())!;
+    return { x: b.x + b.width * fx, y: b.y + b.height * fy };
+  };
+
+  /**
+   * The centre of a word (4+ letters) on screen whose centre lies in the given horizontal band of
+   * the book area (fractions of its width), in page coordinates, so a long press lands on text.
+   */
+  const wordIn = (page: Page, lo: number, hi: number) =>
+    page.evaluate(
+      ([lo, hi]) => {
+        const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+        const doc = view?.renderer?.getContents()[0]?.doc;
+        const frame = doc?.defaultView?.frameElement;
+        const area = document.querySelector('[data-testid="book-area"]')!.getBoundingClientRect();
+        if (!doc || !frame) return null;
+        const f = frame.getBoundingClientRect();
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          for (const m of (n.textContent ?? "").matchAll(/[A-Za-z]{4,}/g)) {
+            const r = doc.createRange();
+            r.setStart(n, m.index);
+            r.setEnd(n, m.index + m[0].length);
+            const b = r.getBoundingClientRect();
+            const x = f.left + b.left + b.width / 2;
+            const y = f.top + b.top + b.height / 2;
+            if (x < area.left + area.width * lo || x > area.left + area.width * hi) continue;
+            if (y < area.top + area.height * 0.2 || y > area.bottom - area.height * 0.2) continue;
+            return { x, y };
+          }
+        }
+        return null;
+      },
+      [lo, hi] as const,
+    );
+
+  /** A real long press: Chromium selects the word under the finger, as a phone does. */
+  async function longPress(page: Page, at: { x: number; y: number }) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.synthesizeTapGesture", { ...at, duration: 1000, tapCount: 1, gestureSourceType: "touch" });
+    await cdp.detach();
+  }
+
+  /** Opens the phone reader on a text page, settled, with the bars shown. */
+  async function openOnText(page: Page) {
+    await openPhone(page);
+    await onText(page);
+    await expect.poll(() => offset(page)).toBeGreaterThan(95_000);
+    await page.waitForTimeout(300);
+    await expectBars(page, 1);
+  }
+
+  /** A swipe from `from` to `to` in a few steps, like a quick flick. */
+  async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    for (let i = 1; i <= 6; i++) {
+      const p = { x: from.x + ((to.x - from.x) * i) / 6, y: from.y + ((to.y - from.y) * i) / 6 };
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [p] });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  }
+
+  test("a tap on the left 30 % goes back a screen, on the right 30 % forward; a swipe turns too", async ({ page }) => {
+    await openOnText(page);
+    const start = (await offset(page))!;
+    await fingerTap(page, await inBook(page, 0.85));
+    await expect.poll(() => offset(page)).toBeGreaterThan(start);
+    const forward = (await offset(page))!;
+    await page.waitForTimeout(300);
+    await fingerTap(page, await inBook(page, 0.15));
+    await expect.poll(() => offset(page)).toBeLessThan(forward);
+    await page.waitForTimeout(300);
+    // Right to left: forward. A swipe moves far more than 10 px, so it is not also a tap.
+    const before = (await offset(page))!;
+    await swipe(page, await inBook(page, 0.8), await inBook(page, 0.2));
+    await expect.poll(() => offset(page)).toBeGreaterThan(before);
+    const swiped = (await offset(page))!;
+    await page.waitForTimeout(500);
+    expect(await offset(page), "one screen, not a second turn from a tap").toBe(swiped);
+    await expectBars(page, 1);
+  });
+
+  test("a middle tap hides both bars, a second shows them; turning taps leave them alone", async ({ page }) => {
+    await openOnText(page);
+    await fingerTap(page, await inBook(page, 0.5));
+    await expectBars(page, 0);
+    await fingerTap(page, await inBook(page, 0.85));
+    await page.waitForTimeout(300);
+    await expectBars(page, 0);
+    await fingerTap(page, await inBook(page, 0.5));
+    await expectBars(page, 1);
+  });
+
+  test("bars hidden: a tap on the top zone shows them, on the bottom zone doesn't; ✕ hides them", async ({ page }) => {
+    await openOnText(page);
+    await fingerTap(page, await inBook(page, 0.5));
+    await expectBars(page, 0);
+    await fingerTap(page, await centre(page.getByTestId("bar-zone-bottom")));
+    await page.waitForTimeout(500);
+    await expectBars(page, 0);
+    await fingerTap(page, await centre(page.getByTestId("bar-zone-top")));
+    await expectBars(page, 1);
+    await button(page, "Hide bars").click();
+    await expectBars(page, 0);
+  });
+
+  test("auto-hide is off on a phone: the bars stay up with no input, even unpinned", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("reader-settings-v1", JSON.stringify({ state: { sidebarPinned: false, sidebarOpen: false }, version: 0 })));
+    await openOnText(page);
+    await page.waitForTimeout(5000);
+    await expectBars(page, 1);
+  });
+
+  test("with Progress open, a middle tap closes the panel and hides the bars", async ({ page }) => {
+    await openOnText(page);
+    const start = (await offset(page))!;
+    await button(page, "Progress").click();
+    await expect(panel(page)).toBeVisible();
+    await fingerTap(page, await inBook(page, 0.5, 0.3));
+    await expect(panel(page)).toHaveCount(0);
+    await expectBars(page, 0);
+    expect(await offset(page)).toBe(start);
+  });
+
+  test("a long-press selection highlights text and is not a tap (Review Focus 0)", async ({ page }) => {
+    await openOnText(page);
+    await button(page, "Instant Highlight").click();
+    await expect(button(page, "Instant Highlight")).toHaveAttribute("aria-pressed", "true");
+    const start = (await offset(page))!;
+    // One word in each zone: back, the middle (bars), forward.
+    for (const [zone, lo, hi] of [["left", 0.05, 0.28], ["middle", 0.35, 0.65], ["right", 0.72, 0.95]] as const) {
+      const before = (await highlightOverlay(page)).length;
+      const at = await wordIn(page, lo, hi);
+      expect(at, `a word in the ${zone} zone`).not.toBeNull();
+      await longPress(page, at!);
+      await expect.poll(async () => (await highlightOverlay(page)).length, `highlight in the ${zone} zone`).toBe(before + 1);
+      await page.waitForTimeout(400);
+      expect(await offset(page), `no turn from the ${zone} zone`).toBe(start);
+      await expectBars(page, 1);
+    }
+  });
+
+  test("a tap on a highlight or a link is not a tap", async ({ page }) => {
+    await openOnText(page);
+    await button(page, "Instant Highlight").click();
+    const at = (await wordIn(page, 0.72, 0.95))!;
+    await longPress(page, at);
+    await expect.poll(async () => (await highlightOverlay(page)).length).toBe(1);
+    await page.waitForTimeout(400);
+    const start = (await offset(page))!;
+    // The same word, now highlighted: a short tap on it turns no page.
+    await fingerTap(page, at);
+    await page.waitForTimeout(500);
+    expect(await offset(page)).toBe(start);
+    await expectBars(page, 1);
+
+    // The book's first text page has the Gutenberg header's link to www.gutenberg.org.
+    await readerGoTo(page, { charOffset: 1 });
+    const link = await page.evaluate(() => {
+      const view = document.querySelector("foliate-view") as (Element & { renderer?: { getContents(): { doc: Document }[] } }) | null;
+      const doc = view?.renderer?.getContents()[0]?.doc;
+      const frame = doc?.defaultView?.frameElement;
+      const area = document.querySelector('[data-testid="book-area"]')!.getBoundingClientRect();
+      if (!doc || !frame) return null;
+      const f = frame.getBoundingClientRect();
+      for (const a of doc.querySelectorAll("a[href]")) {
+        const b = a.getBoundingClientRect();
+        const x = f.left + b.left + b.width / 2;
+        const y = f.top + b.top + b.height / 2;
+        if (x > area.left && x < area.right && y > area.top && y < area.bottom) return { x, y, fx: (x - area.left) / area.width };
+      }
+      return null;
+    });
+    expect(link, "a link on screen").not.toBeNull();
+    await page.waitForTimeout(300);
+    const onLink = (await offset(page))!;
+    await fingerTap(page, link!);
+    await page.waitForTimeout(500);
+    expect(await offset(page), `link at ${link!.fx.toFixed(2)} of the width`).toBe(onLink);
+    await expectBars(page, 1);
+  });
+});
+
+test("desktop: a click in the book changes nothing (#22 is phone only)", async ({ page }) => {
+  await page.setViewportSize({ width: 1260, height: 766 });
+  await page.goto("/");
+  await expect(page.getByText("Your library is empty.")).toBeVisible(); // hydrated: the input works
+  await page.getByTestId("file-input").setInputFiles(fixture("pride-and-prejudice.epub"));
+  await page.getByTestId("book-card").first().click();
+  await expect(page.getByTestId("page-count")).toHaveText(ANY_COUNT, { timeout: 15_000 });
+  await onText(page);
+  await page.waitForTimeout(300);
+  const start = (await offset(page))!;
+  const b = (await page.getByTestId("book-area").boundingBox())!;
+  for (const fx of [0.1, 0.5, 0.9]) {
+    await page.mouse.click(b.x + b.width * fx, b.y + b.height * 0.4);
+    await page.waitForTimeout(300);
+    expect(await offset(page), `click at ${fx}`).toBe(start);
+    await expect(page.getByTestId("top-bar")).toBeVisible();
+    expect(await shownOpacity(page.getByTestId("top-bar"))).toBe(1);
+  }
+});

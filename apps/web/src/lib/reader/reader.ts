@@ -20,6 +20,12 @@ export type SpanDescription = { text: string; locator: Locator };
 export type SearchOptions = { matchCase: boolean; wholeWords: boolean };
 export type SearchMatch = { cfi: string; before: string; match: string; after: string };
 export type SearchGroup = { label: string; href: string; matches: SearchMatch[] };
+/**
+ * A tap on the page (#22): a press released within 500 ms, having moved under 10 px, with no
+ * selection up and not on a link or a highlight. `x` is where, as a fraction (0–1) of the book
+ * area's width (not the book iframe's, which is many columns wide).
+ */
+export type TapEvent = { x: number };
 export type Appearance = { theme: "light" | "dark"; font: FontId };
 
 export interface Reader {
@@ -51,6 +57,7 @@ export interface Reader {
   flash(cfi: string): void;
   on(e: "relocate", h: (e: RelocateEvent) => void): () => void;
   on(e: "selection", h: (e: SelectionEvent) => void): () => void;
+  on(e: "tap", h: (e: TapEvent) => void): () => void;
 }
 
 /** Client only: dynamic-imports the foliate implementation. */

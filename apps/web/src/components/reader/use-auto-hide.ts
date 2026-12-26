@@ -5,14 +5,17 @@ import { AUTO_HIDE_DELAY_MS, IdleChrome } from "@/lib/reader/idle-chrome";
 import { useReaderContext } from "./reader-context";
 
 /**
- * The reader's chrome visibility (#8): `IdleChrome` wrapped for React. `poke`, `hold` and
- * `hideNow` are stable. Pinned sidebar → `enabled` false → visible until `hideNow` (mobile ✕).
+ * The reader's chrome visibility (#8): `IdleChrome` wrapped for React. `poke`, `hold`, `hideNow`,
+ * `show` and `toggle` are stable. Pinned sidebar, or a phone → `enabled` false → visible until
+ * `hideNow` (mobile ✕) or `toggle` (a middle tap on a phone, #22).
  */
 export function useAutoHide(enabled: boolean): {
   visible: boolean;
   poke(): void;
   hold(reason: string, on: boolean): void;
   hideNow(): void;
+  show(): void;
+  toggle(): void;
 } {
   const [visible, setVisible] = useState(true);
   const ref = useRef<IdleChrome | null>(null);
@@ -35,7 +38,9 @@ export function useAutoHide(enabled: boolean): {
   const poke = useCallback(() => get().poke(), [get]);
   const hold = useCallback((reason: string, on: boolean) => get().hold(reason, on), [get]);
   const hideNow = useCallback(() => get().hideNow(), [get]);
-  return useMemo(() => ({ visible, poke, hold, hideNow }), [visible, poke, hold, hideNow]);
+  const show = useCallback(() => get().show(), [get]);
+  const toggle = useCallback(() => get().toggle(), [get]);
+  return useMemo(() => ({ visible, poke, hold, hideNow, show, toggle }), [visible, poke, hold, hideNow, show, toggle]);
 }
 
 /** Holds the chrome while `on` (e.g. a menu is open), and lets go on unmount. */
