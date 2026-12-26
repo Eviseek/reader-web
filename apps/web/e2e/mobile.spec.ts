@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { textContrast } from "./contrast";
 import { ANY_COUNT } from "./fixture-facts";
 import { highlightOverlay, readerGoTo } from "./reader-hook";
 
@@ -281,29 +282,6 @@ test("resizing to desktop with Contents or a panel open leaves nothing behind (R
   await expect(page.getByTestId("sidebar")).toHaveCount(0);
 });
 
-/** Contrast ratio of the element's text colour against `--reading` (WCAG 2 formula). */
-const contrastOnReading = (loc: Locator) =>
-  loc.evaluate((el) => {
-    // A canvas resolves any CSS colour (oklch included) to sRGB bytes.
-    const ctx = new OffscreenCanvas(1, 1).getContext("2d")!;
-    const rgb = (css: string) => {
-      ctx.clearRect(0, 0, 1, 1);
-      ctx.fillStyle = css;
-      ctx.fillRect(0, 0, 1, 1);
-      return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-    };
-    const lum = (c: number[]) => {
-      const [r, g, b] = c.map((v) => {
-        const s = v / 255;
-        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const fg = lum(rgb(getComputedStyle(el).color));
-    const bg = lum(rgb(getComputedStyle(document.documentElement).getPropertyValue("--reading").trim()));
-    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
-  });
-
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: bars hidden show only the chapter top-left and the count bottom-right (#23)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
@@ -343,7 +321,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(style.size).toBe("11px");
       expect(style.color).toBe(style.muted);
       expect(await shownOpacity(loc)).toBe(1);
-      expect(await contrastOnReading(loc)).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(loc, "reading")).toBeGreaterThanOrEqual(4.5);
     }
 
     // Nothing else shows in either zone: only the two ambient texts have any visible text.

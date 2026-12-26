@@ -43,12 +43,12 @@ export function GoBackPill({ onGoBack, onDismiss }: { onGoBack(): void; onDismis
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
       }}
-      className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border bg-reading py-1 pl-3 pr-1 text-sm shadow-md"
+      className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-foreground py-1 pl-3 pr-1 text-sm text-background shadow-md"
     >
       <button
         type="button"
         onClick={onGoBack}
-        className="flex items-center gap-1.5 rounded-full px-1 py-0.5 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-center gap-1.5 rounded-full px-1 py-0.5 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-background"
       >
         <Undo2 aria-hidden className="size-4" />
         Go back
@@ -57,7 +57,7 @@ export function GoBackPill({ onGoBack, onDismiss }: { onGoBack(): void; onDismis
         type="button"
         aria-label="Dismiss"
         onClick={leave}
-        className="flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex size-7 items-center justify-center rounded-full outline-none hover:bg-background/15 focus-visible:ring-2 focus-visible:ring-background"
       >
         <X aria-hidden className="size-4" />
       </button>

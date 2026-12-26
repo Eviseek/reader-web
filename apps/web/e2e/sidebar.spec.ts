@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { resolveColors, textContrast } from "./contrast";
 import { bottomBar, chapterLabel, currentPage, pageCount } from "./footer";
 import { ANY_COUNT, TRUTH_PAGE } from "./fixture-facts";
 
@@ -458,3 +459,21 @@ test("screenshot: go back pill", async ({ page }) => {
   await expect(pill(page)).toBeVisible();
   await page.screenshot({ path: shot("ui-07-go-back.png") });
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Go back pill stands out from the page (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 1260, height: 766 });
+    await onePageLayout(page);
+    await openPride(page);
+    await chapter(page, "CHAPTER III").click();
+    await expect(pill(page)).toBeVisible();
+    // `main` itself is transparent: the page surface is the `--reading` colour behind it. Resolve
+    // both through a canvas so oklch and hex compare as the sRGB the user sees.
+    const { own: pillRgb, reading: pageRgb } = await resolveColors(pill(page));
+    expect(pillRgb).not.toEqual(pageRgb);
+    expect(await textContrast(pill(page), "own")).toBeGreaterThanOrEqual(4.5);
+    // Look at it next to the light one.
+    if (theme === "dark") await page.screenshot({ path: shot("ui-21-pill-dark.png") });
+  });
+}
