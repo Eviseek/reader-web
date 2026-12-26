@@ -42,6 +42,8 @@ describe("pageTurnFor", () => {
 
   it("leaves controls their arrows", () => {
     expect(pageTurnFor(ev("ArrowRight", el('<div role="slider"></div>')))).toBeNull();
+    // The phone panels' pill rows (#20): arrows move between the pills.
+    expect(pageTurnFor(ev("ArrowLeft", el('<button role="radio">Dark</button>')))).toBeNull();
     const menu = el('<div role="menu"><span>x</span></div>');
     expect(pageTurnFor(ev("ArrowRight", menu.firstElementChild))).toBeNull();
   });

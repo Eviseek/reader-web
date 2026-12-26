@@ -18,7 +18,7 @@ import { FONT_STACKS } from "@/lib/reader/foliate/styles";
 import { useReaderSettings } from "@/lib/settings";
 import { useChromeHold } from "./use-auto-hide";
 
-const FONTS: { id: FontId; label: string }[] = [
+export const FONTS: { id: FontId; label: string }[] = [
   { id: "publisher", label: "Publisher default" },
   { id: "literata", label: "Literata" },
   { id: "georgia", label: "Georgia" },
@@ -26,7 +26,7 @@ const FONTS: { id: FontId; label: string }[] = [
   { id: "atkinson", label: "Atkinson Hyperlegible" },
 ];
 
-const THEMES: { id: ReaderSettings["theme"]; label: string }[] = [
+export const THEMES: { id: ReaderSettings["theme"]; label: string }[] = [
   { id: "light", label: "Light" },
   { id: "dark", label: "Dark" },
   { id: "system", label: "System" },

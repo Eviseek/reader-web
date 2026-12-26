@@ -12,7 +12,7 @@ export const DEFAULT_PAGE_KEYS: Readonly<Record<string, PageTurn>> = {
 };
 
 // Controls that use the arrow keys themselves.
-const OWN_ARROWS = "[role=slider], [role=menu], [role=menuitem], [role=menuitemradio], [role=tab], [role=listbox], [role=dialog]";
+const OWN_ARROWS = "[role=slider], [role=radio], [role=menu], [role=menuitem], [role=menuitemradio], [role=tab], [role=listbox], [role=dialog]";
 const PRESSABLE = "button, a[href], [role=button]";
 
 type Target = { tagName?: string; isContentEditable?: boolean; closest?: (selector: string) => unknown } | null;

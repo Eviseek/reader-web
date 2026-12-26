@@ -71,6 +71,7 @@ Mobile = viewport below 768 px (the app's existing "narrow" breakpoint). Desktop
     - **A icon:** opens the reading settings panel (like the progress panel): a **slider for text size**, and a **horizontal pill list of font names** (each pill a font, one selected).
     - The ‹ › prev/next buttons are dropped on mobile. The `x/x` count is **not** in the top or bottom bar on mobile; it shows only in the progress panel and in the hidden-bars corner (#23). No Library link on mobile. The theme pills always have one selected.
     - **The theme, progress and reading-settings panels open from the bottom bar** (owner, 2026-12-21): the bottom bar "expands" upward to show them, as one surface with the icon row. Nothing slides in from the side. (☰ is the exception: a full page.)
+    - **Done** (bars and ☰ in `ui/18-mobile-bars`; the theme, progress and reading-settings panels in `ui/19-mobile-panels`).
 21. **No Go back pill on mobile.** **Done (`ui/18-mobile-bars`).**
 22. **Mobile taps and swipes.**
     - **Turning pages:** tap the **left** side of the page to go back, the **right** side to go forward, or **swipe**.
