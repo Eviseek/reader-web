@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter web dev",
+    "dev:cert": "pnpm --filter web dev:cert",
+    "dev:https": "pnpm --filter web dev:https",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint",
